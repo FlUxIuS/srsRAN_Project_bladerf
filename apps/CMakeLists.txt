@@ -1,5 +1,5 @@
 #
-# Copyright 2021-2025 Software Radio Systems Limited
+# Copyright 2021-2026 Software Radio Systems Limited
 #
 # This file is part of srsRAN
 #
@@ -19,7 +19,10 @@
 #
 
 add_subdirectory(cu)
+add_subdirectory(cu_cp)
+add_subdirectory(cu_up)
 add_subdirectory(du)
+add_subdirectory(du_low)
 add_subdirectory(examples)
 add_subdirectory(gnb)
 add_subdirectory(helpers)

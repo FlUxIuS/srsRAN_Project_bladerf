@@ -1,5 +1,5 @@
 #
-# Copyright 2021-2025 Software Radio Systems Limited
+# Copyright 2021-2026 Software Radio Systems Limited
 #
 # This file is part of srsRAN
 #
@@ -19,6 +19,7 @@
 #
 
 set(SOURCES
+        ru_dummy_executor_mapper.cpp
         ru_dummy_factory.cpp
         ru_dummy_impl.cpp
         ru_dummy_metrics_collector.cpp)

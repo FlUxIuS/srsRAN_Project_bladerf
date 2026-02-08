@@ -1,5 +1,5 @@
 #
-# Copyright 2021-2025 Software Radio Systems Limited
+# Copyright 2021-2026 Software Radio Systems Limited
 #
 # This file is part of srsRAN
 #
@@ -21,6 +21,7 @@
 
 set(SOURCES
         asn1_csi_meas_config_helpers.cpp
+        asn1_ntn_config_helpers.cpp
         asn1_rrc_config_helpers.cpp
         asn1_sys_info_packer.cpp
         f1ap_configuration_helpers.cpp

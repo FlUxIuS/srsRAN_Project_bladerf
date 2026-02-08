@@ -1,6 +1,6 @@
 /*
  *
- * Copyright 2021-2025 Software Radio Systems Limited
+ * Copyright 2021-2026 Software Radio Systems Limited
  *
  * This file is part of srsRAN.
  *
@@ -26,7 +26,7 @@
 
 namespace srsran {
 
-/// Lower physical layer carrier frequency processor interface.
+/// Lower physical layer carrier frequency offset controller interface.
 class lower_phy_cfo_controller
 {
 public:

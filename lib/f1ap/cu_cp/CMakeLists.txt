@@ -1,5 +1,5 @@
 #
-# Copyright 2021-2025 Software Radio Systems Limited
+# Copyright 2021-2026 Software Radio Systems Limited
 #
 # This file is part of srsRAN
 #
@@ -25,6 +25,7 @@ add_library(srsran_f1ap_cu
         procedures/f1_setup_procedure.cpp
         procedures/f1_removal_procedure.cpp
         procedures/f1ap_stop_procedure.cpp
+        procedures/gnb_cu_configuration_update_procedure.cpp
         procedures/ue_context_setup_procedure.cpp
         procedures/ue_context_modification_procedure.cpp
         procedures/ue_context_release_procedure.cpp

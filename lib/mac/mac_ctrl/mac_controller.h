@@ -1,6 +1,6 @@
 /*
  *
- * Copyright 2021-2025 Software Radio Systems Limited
+ * Copyright 2021-2026 Software Radio Systems Limited
  *
  * This file is part of srsRAN.
  *
@@ -23,10 +23,12 @@
 #pragma once
 
 #include "../mac_config_interfaces.h"
+#include "../mac_dl/mac_dl_metric_handler.h"
 #include "mac_config.h"
 #include "mac_metrics_aggregator.h"
 #include "mac_scheduler_configurator.h"
 #include "srsran/mac/mac_config.h"
+#include "srsran/mac/mac_positioning_measurement_handler.h"
 #include "srsran/ran/du_types.h"
 #include "srsran/ran/du_ue_list.h"
 
@@ -40,7 +42,7 @@ struct mac_ue_context {
 
 class rnti_manager;
 
-class mac_controller : public mac_ctrl_configurator, public mac_ue_configurator, public mac_cell_manager
+class mac_controller final : public mac_ctrl_configurator, public mac_ue_configurator, public mac_cell_manager
 {
 public:
   mac_controller(const mac_control_config&   cfg_,
@@ -97,6 +99,7 @@ private:
   mac_dl_configurator&        dl_unit;
   rnti_manager&               rnti_table;
   mac_scheduler_configurator& sched_cfg;
+  mac_clock_controller&       time_ctrl;
 
   // Metrics aggregator.
   mac_metrics_aggregator metrics;

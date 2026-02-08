@@ -1,6 +1,6 @@
 /*
  *
- * Copyright 2021-2025 Software Radio Systems Limited
+ * Copyright 2021-2026 Software Radio Systems Limited
  *
  * This file is part of srsRAN.
  *
@@ -40,8 +40,6 @@ struct dl_sched_context {
   search_space_id ss_id;
   /// PDSCH time-domain resource index.
   uint8_t pdsch_td_res_index;
-  /// Limits on VRBs for DL grant allocation.
-  vrb_interval vrb_lims;
   /// Recommended MCS, considering channel state or, in case of reTx, last HARQ MCS.
   sch_mcs_index recommended_mcs;
   /// Recommended number of layers.
@@ -51,13 +49,17 @@ struct dl_sched_context {
 };
 
 /// Retrieve recommended PDCCH and PDSCH parameters for a newTx DL grant.
-std::optional<dl_sched_context>
-get_newtx_dl_sched_context(const slice_ue& u, slot_point pdcch_slot, slot_point pdsch_slot, unsigned pending_bytes);
+std::optional<dl_sched_context> get_newtx_dl_sched_context(const slice_ue& u,
+                                                           slot_point      pdcch_slot,
+                                                           slot_point      pdsch_slot,
+                                                           bool            interleaving_enabled,
+                                                           unsigned        pending_bytes);
 
 /// Retrieve recommended PDCCH and PDSCH parameters for a reTx DL grant.
 std::optional<dl_sched_context> get_retx_dl_sched_context(const slice_ue&               u,
                                                           slot_point                    pdcch_slot,
                                                           slot_point                    pdsch_slot,
+                                                          bool                          interleaving_enabled,
                                                           const dl_harq_process_handle& h_dl);
 
 /// Select DL VRBs to allocate for a newTx.
@@ -87,18 +89,20 @@ struct ul_sched_context {
 };
 
 /// Retrieve recommended PDCCH and PUSCH parameters for a newTx UL grant.
-std::optional<ul_sched_context> get_newtx_ul_sched_context(const slice_ue& u,
-                                                           slot_point      pdcch_slot,
-                                                           slot_point      pusch_slot,
-                                                           unsigned        uci_nof_harq_bits,
-                                                           unsigned        pending_bytes);
+std::optional<ul_sched_context> get_newtx_ul_sched_context(const slice_ue&   u,
+                                                           slot_point        pdcch_slot,
+                                                           slot_point        pusch_slot,
+                                                           unsigned          uci_nof_harq_bits,
+                                                           unsigned          pending_bytes,
+                                                           ofdm_symbol_range allowed_symbols);
 
 /// Retrieve recommended PDCCH and PUSCH parameters for a reTx UL grant.
 std::optional<ul_sched_context> get_retx_ul_sched_context(const slice_ue&               u,
                                                           slot_point                    pdcch_slot,
                                                           slot_point                    pusch_slot,
                                                           unsigned                      uci_nof_harq_bits,
-                                                          const ul_harq_process_handle& h_ul);
+                                                          const ul_harq_process_handle& h_ul,
+                                                          ofdm_symbol_range             allowed_symbols);
 
 /// Select UL VRBs to allocate for a newTx.
 vrb_interval compute_newtx_ul_vrbs(const ul_sched_context& decision_ctxt,

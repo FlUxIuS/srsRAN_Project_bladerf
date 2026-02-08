@@ -1,6 +1,6 @@
 /*
  *
- * Copyright 2021-2025 Software Radio Systems Limited
+ * Copyright 2021-2026 Software Radio Systems Limited
  *
  * This file is part of srsRAN.
  *
@@ -24,7 +24,6 @@
 
 #include "metrics/rrc_du_metrics_aggregator.h"
 #include "ue/rrc_ue_impl.h"
-#include "srsran/ran/nr_cgi.h"
 #include "srsran/rrc/rrc_config.h"
 #include "srsran/rrc/rrc_du.h"
 #include <unordered_map>
@@ -45,6 +44,31 @@ public:
 
   void on_successful_rrc_release() override { metrics_handler.handle_successful_rrc_release(); }
 
+  void on_attempted_rrc_connection_establishment(establishment_cause_t cause) override
+  {
+    metrics_handler.handle_attempted_rrc_setup(cause);
+  }
+
+  void on_successful_rrc_connection_establishment(establishment_cause_t cause) override
+  {
+    metrics_handler.handle_successful_rrc_setup(cause);
+  }
+
+  void on_attempted_rrc_connection_reestablishment() override
+  {
+    metrics_handler.handle_attempted_rrc_reestablishment();
+  }
+
+  void on_successful_rrc_connection_reestablishment() override
+  {
+    metrics_handler.handle_successful_rrc_reestablishment();
+  }
+
+  void on_successful_rrc_connection_reestablishment_fallback() override
+  {
+    metrics_handler.handle_successful_rrc_reestablishment_fallback();
+  }
+
 private:
   rrc_du_connection_event_handler& metrics_handler;
 };
@@ -53,11 +77,14 @@ private:
 class rrc_du_impl : public rrc_du
 {
 public:
-  rrc_du_impl(const rrc_cfg_t& cfg_, rrc_du_measurement_config_notifier& meas_config_notifier_);
+  rrc_du_impl(const rrc_cfg_t& cfg_);
   ~rrc_du_impl() = default;
 
   // rrc_du_cell_manager.
-  bool handle_served_cell_list(const std::vector<cu_cp_du_served_cells_item>& served_cell_list) override;
+  std::map<nr_cell_global_id_t, rrc_cell_info>
+  get_cell_info(const std::vector<cu_cp_du_served_cells_item>& served_cell_list) const override;
+
+  void store_cell_info_db(const std::map<nr_cell_global_id_t, rrc_cell_info>& cell_infos) override;
 
   // rrc_du_ue_repository.
   byte_buffer       get_rrc_reject() override;
@@ -76,8 +103,12 @@ public:
   void remove_ue(ue_index_t ue_index) override;
 
   // rrc_du_connection_event_handler.
-  void handle_successful_rrc_setup() override { metrics_aggregator.aggregate_successful_rrc_setup(); }
-  void handle_successful_rrc_release() override { metrics_aggregator.aggregate_successful_rrc_release(); }
+  void handle_successful_rrc_setup(std::optional<establishment_cause_t> cause) override;
+  void handle_successful_rrc_release() override;
+  void handle_attempted_rrc_setup(establishment_cause_t cause) override;
+  void handle_attempted_rrc_reestablishment() override;
+  void handle_successful_rrc_reestablishment() override;
+  void handle_successful_rrc_reestablishment_fallback() override;
 
   rrc_du_cell_manager&             get_rrc_du_cell_manager() override { return *this; }
   rrc_du_ue_repository&            get_rrc_du_ue_repository() override { return *this; }
@@ -90,8 +121,7 @@ private:
   const rrc_cfg_t cfg;
 
   // Notifier to the CU-CP.
-  rrc_du_measurement_config_notifier& meas_config_notifier;
-  srslog::basic_logger&               logger;
+  srslog::basic_logger& logger;
 
   // RRC UE to RRC DU adapters.
   std::unordered_map<ue_index_t, rrc_ue_rrc_du_adapter> rrc_ue_rrc_du_adapters;

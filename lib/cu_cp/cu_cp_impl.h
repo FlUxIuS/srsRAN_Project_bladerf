@@ -1,6 +1,6 @@
 /*
  *
- * Copyright 2021-2025 Software Radio Systems Limited
+ * Copyright 2021-2026 Software Radio Systems Limited
  *
  * This file is part of srsRAN.
  *
@@ -28,8 +28,7 @@
 #include "adapters/mobility_manager_adapters.h"
 #include "adapters/ngap_adapters.h"
 #include "adapters/nrppa_adapters.h"
-#include "adapters/rrc_du_adapters.h"
-#include "adapters/rrc_ue_adapters.h"
+#include "cu_configurator_impl.h"
 #include "cu_cp_controller/cu_cp_controller.h"
 #include "cu_cp_impl_interface.h"
 #include "cu_up_processor/cu_up_processor_repository.h"
@@ -46,7 +45,6 @@
 #include "srsran/ran/plmn_identity.h"
 #include <dlfcn.h>
 #include <memory>
-#include <unordered_map>
 
 namespace srsran {
 namespace srs_cu_cp {
@@ -86,15 +84,19 @@ public:
                                                        common_task_scheduler&     common_task_sched_);
 
   // CU-UP handler.
+  void handle_bearer_context_release_request(const cu_cp_bearer_context_release_request& msg) override;
   void handle_bearer_context_inactivity_notification(const cu_cp_inactivity_notification& msg) override;
+  void handle_e1_release_request(cu_up_index_t cu_up_index) override;
 
   // cu_cp_rrc_ue_interface.
+  bool handle_ue_plmn_selected(ue_index_t ue_index, const plmn_identity& plmn) override;
   rrc_ue_reestablishment_context_response
                    handle_rrc_reestablishment_request(pci_t old_pci, rnti_t old_c_rnti, ue_index_t ue_index) override;
   async_task<bool> handle_rrc_reestablishment_context_modification_required(ue_index_t ue_index) override;
 
   void             handle_rrc_reestablishment_failure(const cu_cp_ue_context_release_request& request) override;
   void             handle_rrc_reestablishment_complete(ue_index_t old_ue_index) override;
+  void             handle_rrc_reconf_complete_indicator(ue_index_t ue_index) override;
   async_task<bool> handle_ue_context_transfer(ue_index_t ue_index, ue_index_t old_ue_index) override;
   async_task<void> handle_ue_context_release(const cu_cp_ue_context_release_request& request) override;
 
@@ -107,7 +109,9 @@ public:
                                        const cu_cp_ue_context_release_request& ue_context_release_request) override;
 
   // cu_cp_ngap_handler.
-  bool handle_handover_request(ue_index_t ue_index, security::security_context sec_ctxt) override;
+  bool handle_handover_request(ue_index_t                        ue_index,
+                               const plmn_identity&              selected_plmn,
+                               const security::security_context& sec_ctxt) override;
   async_task<expected<ngap_init_context_setup_response, ngap_init_context_setup_failure>>
   handle_new_initial_context_setup_request(const ngap_init_context_setup_request& request) override;
   async_task<cu_cp_pdu_session_resource_setup_response>
@@ -122,8 +126,9 @@ public:
                    handle_ngap_handover_request(const ngap_handover_request& request) override;
   void             handle_transmission_of_handover_required() override;
   async_task<bool> handle_new_handover_command(ue_index_t ue_index, byte_buffer command) override;
-  ue_index_t       handle_ue_index_allocation_request(const nr_cell_global_id_t& cgi) override;
-  void handle_dl_ue_associated_nrppa_transport_pdu(ue_index_t ue_index, const byte_buffer& nrppa_pdu) override;
+  ue_index_t handle_ue_index_allocation_request(const nr_cell_global_id_t& cgi, const plmn_identity& plmn) override;
+  void       handle_n2_handover_execution(ue_index_t ue_index) override;
+  void       handle_dl_ue_associated_nrppa_transport_pdu(ue_index_t ue_index, const byte_buffer& nrppa_pdu) override;
   void handle_dl_non_ue_associated_nrppa_transport_pdu(amf_index_t amf_index, const byte_buffer& nrppa_pdu) override;
   void handle_n2_disconnection(amf_index_t amf_index) override;
 
@@ -136,9 +141,9 @@ public:
 
   // cu_cp_measurement_handler.
   std::optional<rrc_meas_cfg>
-       handle_measurement_config_request(ue_index_t                  ue_index,
-                                         nr_cell_identity            nci,
-                                         std::optional<rrc_meas_cfg> current_meas_config = std::nullopt) override;
+       handle_measurement_config_request(ue_index_t                         ue_index,
+                                         nr_cell_identity                   nci,
+                                         const std::optional<rrc_meas_cfg>& current_meas_config = std::nullopt) override;
   void handle_measurement_report(const ue_index_t ue_index, const rrc_meas_results& meas_results) override;
 
   // cu_cp_measurement_config_handler.
@@ -157,9 +162,12 @@ public:
   cu_cp_mobility_command_handler& get_mobility_command_handler() override { return mobility_mng; }
   metrics_handler&                get_metrics_handler() override { return *metrics_hdlr; }
 
+  // cu_cp_amf_reconnection_handler.
+  void handle_amf_reconnection(amf_index_t amf_index) override;
+
   // cu_cp public interface.
-  cu_cp_f1c_handler&                     get_f1c_handler() override { return controller->get_f1c_handler(); }
-  cu_cp_e1_handler&                      get_e1_handler() override { return controller->get_e1_handler(); }
+  cu_cp_f1c_handler&                     get_f1c_handler() override { return controller.get_f1c_handler(); }
+  cu_cp_e1_handler&                      get_e1_handler() override { return controller.get_e1_handler(); }
   cu_cp_e1ap_event_handler&              get_cu_cp_e1ap_handler() override { return *this; }
   cu_cp_ng_handler&                      get_ng_handler() override { return *this; }
   cu_cp_ngap_handler&                    get_cu_cp_ngap_handler() override { return *this; }
@@ -171,6 +179,7 @@ public:
   cu_cp_mobility_manager_handler&        get_cu_cp_mobility_manager_handler() override { return *this; }
   cu_cp_ue_removal_handler&              get_cu_cp_ue_removal_handler() override { return *this; }
   cu_cp_ue_context_manipulation_handler& get_cu_cp_ue_context_handler() override { return *this; }
+  cu_cp_amf_reconnection_handler&        get_cu_cp_amf_reconnection_handler() override { return *this; }
   cu_configurator&                       get_cu_configurator() override { return cu_cp_cfgtr; }
 
 private:
@@ -179,7 +188,7 @@ private:
 
   byte_buffer handle_target_cell_sib1_required(du_index_t du_index, nr_cell_global_id_t cgi) override;
 
-  async_task<void> handle_transaction_info_loss(const f1_ue_transaction_info_loss_event& ev) override;
+  async_task<void> handle_transaction_info_loss(const ue_transaction_info_loss_event& ev) override;
 
   // NGAP UE creation handler.
   ngap_cu_cp_ue_notifier* handle_new_ngap_ue(ue_index_t ue_index) override;
@@ -218,9 +227,6 @@ private:
   // Mobility manager to CU-CP adapter.
   mobility_manager_adapter mobility_manager_ev_notifier;
 
-  // RRC DU to CU-CP adapter.
-  rrc_du_cu_cp_adapter rrc_du_cu_cp_notifier;
-
   // DU connections being managed by the CU-CP.
   du_processor_repository du_db;
 
@@ -246,7 +252,7 @@ private:
   mobility_manager mobility_mng;
 
   // Handler of the CU-CP connections to other remote nodes (e.g. AMF, CU-UPs, DUs).
-  std::unique_ptr<cu_cp_controller> controller;
+  cu_cp_controller controller;
 
   std::unique_ptr<metrics_handler> metrics_hdlr;
 
@@ -254,7 +260,11 @@ private:
 
   std::atomic<bool> stopped{false};
 
-  cu_configurator cu_cp_cfgtr;
+  cu_configurator_impl cu_cp_cfgtr;
+
+  // Metrics report session for the lifetime of the CU-CP.
+  // Used, e.g., for logging metrics and JSON metrics.
+  std::unique_ptr<metrics_report_session> metrics_session;
 };
 
 } // namespace srs_cu_cp

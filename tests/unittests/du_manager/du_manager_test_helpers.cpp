@@ -1,6 +1,6 @@
 /*
  *
- * Copyright 2021-2025 Software Radio Systems Limited
+ * Copyright 2021-2026 Software Radio Systems Limited
  *
  * This file is part of srsRAN.
  *
@@ -100,7 +100,7 @@ srsran::srs_du::create_f1ap_ue_context_update_request(du_ue_index_t             
                                                       std::initializer_list<drb_id_t> drbs_to_add,
                                                       std::initializer_list<drb_id_t> drbs_to_mod)
 {
-  f1ap_ue_context_update_request req;
+  f1ap_ue_context_update_request req = {};
 
   req.ue_index             = ue_idx;
   req.full_config_required = false;
@@ -142,7 +142,7 @@ du_manager_test_bench::du_manager_test_bench(span<const du_cell_config> cells) :
          {f1ap, f1ap, f1ap},
          {f1u_gw},
          {mac, f1ap, f1ap, rlc_pcap},
-         {mac, mac}},
+         {mac}},
   logger(srslog::fetch_basic_logger("DU-MNG"))
 {
   logger.set_level(srslog::basic_levels::debug);

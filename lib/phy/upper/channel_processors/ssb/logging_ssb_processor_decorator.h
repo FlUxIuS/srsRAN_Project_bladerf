@@ -1,6 +1,6 @@
 /*
  *
- * Copyright 2021-2025 Software Radio Systems Limited
+ * Copyright 2021-2026 Software Radio Systems Limited
  *
  * This file is part of srsRAN.
  *
@@ -27,6 +27,7 @@
 #include "srsran/phy/upper/channel_processors/ssb/ssb_processor.h"
 #include "srsran/srslog/srslog.h"
 #include "srsran/srsvec/bit.h"
+#include "srsran/srsvec/zero.h"
 
 namespace srsran {
 
@@ -55,9 +56,9 @@ public:
 
     std::chrono::nanoseconds time_ns = time_execution(func);
 
-    static_bit_buffer<BCH_PAYLOAD_SIZE> data(pdu.bch_payload.size());
+    static_bit_buffer<MIB_PAYLOAD_SIZE> data(pdu.mib_payload.size());
     srsvec::zero(data.get_buffer());
-    srsvec::bit_pack(data, pdu.bch_payload);
+    srsvec::bit_pack(data, pdu.mib_payload);
 
     if (logger.debug.enabled()) {
       // Detailed log information, including a list of all SSB PDU fields.
@@ -74,7 +75,13 @@ public:
       return;
     }
     // Single line log entry.
-    logger.info(data.get_buffer().data(), divide_ceil(data.size(), 8), "SSB: {:s} {}", pdu, time_ns);
+    logger.info(pdu.slot.sfn(),
+                pdu.slot.slot_index(),
+                data.get_buffer().data(),
+                divide_ceil(data.size(), 8),
+                "SSB: {:s} {}",
+                pdu,
+                time_ns);
   }
 
 private:

@@ -1,6 +1,6 @@
 /*
  *
- * Copyright 2021-2025 Software Radio Systems Limited
+ * Copyright 2021-2026 Software Radio Systems Limited
  *
  * This file is part of srsRAN.
  *
@@ -36,6 +36,8 @@ public:
   void aggregate_successful_pdu_session_setup(s_nssai_t s_nssai);
 
   void aggregate_failed_pdu_session_setup(s_nssai_t s_nssai, ngap_cause_t cause);
+
+  void aggregate_cn_initiated_paging_request();
 
   ngap_metrics request_metrics_report() const;
 

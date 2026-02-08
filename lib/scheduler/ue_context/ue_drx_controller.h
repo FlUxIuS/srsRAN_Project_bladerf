@@ -1,6 +1,6 @@
 /*
  *
- * Copyright 2021-2025 Software Radio Systems Limited
+ * Copyright 2021-2026 Software Radio Systems Limited
  *
  * This file is part of srsRAN.
  *
@@ -31,18 +31,18 @@ namespace srsran {
 
 class cell_configuration;
 class ue_cell_configuration;
-class ul_logical_channel_manager;
+class ue_logical_channel_repository;
 
 /// Class that determines UE DRX active time.
 class ue_drx_controller
 {
 public:
-  ue_drx_controller(subcarrier_spacing                scs_common,
-                    std::chrono::milliseconds         conres_timer,
-                    const std::optional<drx_config>&  drx_cfg,
-                    const ul_logical_channel_manager& ul_lc_mng,
-                    std::optional<slot_point>         ul_ccch_slot_rx,
-                    srslog::basic_logger&             logger);
+  ue_drx_controller(subcarrier_spacing                   scs_common,
+                    std::chrono::milliseconds            conres_timer,
+                    const std::optional<drx_config>&     drx_cfg,
+                    const ue_logical_channel_repository& ul_lc_mng,
+                    std::optional<slot_point>            ul_ccch_slot_rx,
+                    srslog::basic_logger&                logger);
 
   /// Update UE DRX configuration.
   void reconfigure(const std::optional<drx_config>& new_drx_cfg);
@@ -53,8 +53,14 @@ public:
   /// Determines whether the PDCCH can be allocated for a given slot.
   bool is_pdcch_enabled() const;
 
-  /// Update DRX active time based on new PDCCH allocations.
-  void on_new_pdcch_alloc(slot_point dl_slot);
+  /// Update DRX active time based on new DL PDCCH allocations.
+  void on_new_dl_pdcch_alloc(slot_point pdcch_slot);
+
+  /// Update DRX active time based on new UL PDCCH allocations.
+  void on_new_ul_pdcch_alloc(slot_point pdcch_slot, slot_point pusch_slot);
+
+  /// Update DRX active time based on a PUCCH HARQ NACK.
+  void on_dl_harq_nack(slot_point uci_slot);
 
   /// Update DRX active time based on ContentionResolutionTimer.
   void on_con_res_start();
@@ -62,12 +68,13 @@ public:
 private:
   /// Whether the UE is within DRX active time.
   bool is_active_time() const;
+  void update_inactivity_timer(slot_point pdcch_slot);
 
-  const subcarrier_spacing          scs_common;
-  std::chrono::milliseconds         conres_timer;
-  const ul_logical_channel_manager& ul_lc_mng;
-  std::optional<slot_point>         ul_ccch_slot_rx;
-  srslog::basic_logger&             logger;
+  const subcarrier_spacing             scs_common;
+  std::chrono::milliseconds            conres_timer;
+  const ue_logical_channel_repository& ul_lc_mng;
+  std::optional<slot_point>            ul_ccch_slot_rx;
+  srslog::basic_logger&                logger;
 
   // Current UE DRX config.
   std::optional<drx_config> drx_cfg;

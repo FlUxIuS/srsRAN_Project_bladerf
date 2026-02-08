@@ -1,5 +1,5 @@
 #
-# Copyright 2021-2025 Software Radio Systems Limited
+# Copyright 2021-2026 Software Radio Systems Limited
 #
 # This file is part of srsRAN
 #
@@ -93,6 +93,10 @@ add_executable(pusch_mcs_table_test pusch/pusch_mcs_table_test.cpp)
 target_link_libraries(pusch_mcs_table_test srsran_ran srslog gtest gtest_main)
 add_test(pusch_mcs_table_test pusch_mcs_table_test)
 
+add_executable(pusch_precoding_info_test pusch/pusch_precoding_info_test.cpp)
+target_link_libraries(pusch_precoding_info_test srsran_ran srslog gtest gtest_main)
+add_test(pusch_precoding_info_test pusch_precoding_info_test)
+
 add_executable(pusch_tpmi_select_test pusch/pusch_tpmi_select_test.cpp)
 target_link_libraries(pusch_tpmi_select_test srsran_ran srslog gtest gtest_main)
 add_test_vector(pusch_tpmi_select_test none "")
@@ -141,3 +145,7 @@ add_test(cell_identity_test cell_identity_test)
 add_executable(phy_time_unit_test phy_time_unit_test.cpp)
 target_link_libraries(phy_time_unit_test srsran_support gtest gtest_main)
 gtest_discover_tests(phy_time_unit_test)
+
+add_executable(i_rnti_test i_rnti_test.cpp)
+target_link_libraries(i_rnti_test srsran_support gtest gtest_main)
+add_test(i_rnti_test i_rnti_test)

@@ -1,5 +1,5 @@
 #
-# Copyright 2021-2025 Software Radio Systems Limited
+# Copyright 2021-2026 Software Radio Systems Limited
 #
 # This file is part of srsRAN
 #
@@ -18,7 +18,7 @@
 # and at http://www.gnu.org/licenses/.
 #
 
-set_directory_properties(PROPERTIES LABELS "du_high|tsan")
+set_directory_properties(PROPERTIES LABELS "du_high|tsan|rtsan")
 
 include_directories(../../..)
 

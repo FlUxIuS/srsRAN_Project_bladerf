@@ -1,5 +1,5 @@
 #
-# Copyright 2021-2025 Software Radio Systems Limited
+# Copyright 2021-2026 Software Radio Systems Limited
 #
 # This file is part of srsRAN
 #
@@ -18,6 +18,21 @@
 # and at http://www.gnu.org/licenses/.
 #
 
+metrics:
+  layers:
+    enable_app_usage: true
+    enable_pdcp: true
+    enable_sched: true
+    enable_rlc: true
+    enable_mac: true
+    enable_du_low: true
+    enable_ru: true
+  periodicity:
+    app_usage_report_period: 10000
+    cu_cp_report_period: 5000
+    cu_up_report_period: 5000
+    du_report_period: 1000
+
 cu_up:
   warn_on_drop: False
 
@@ -26,7 +41,7 @@ cu_cp:
   inactivity_timer: 3
   rrc:
     force_reestablishment_fallback: false
-  
+
 cell_cfg:
   dl_arfcn: 625000
   band: 78
@@ -46,9 +61,9 @@ cell_cfg:
   pucch:
     sr_period_ms: 10
     min_k1: 2
-    f0_or_f1_nof_cell_res_sr: 6
-    f2_or_f3_or_f4_nof_cell_res_csi: 6
-    nof_cell_harq_pucch_res_sets: 1
+    nof_cell_sr_res: 6
+    nof_cell_csi_res: 6
+    nof_cell_res_set_configs: 1
     f1_nof_cyclic_shifts: 6
   csi:
     csi_rs_period: 40

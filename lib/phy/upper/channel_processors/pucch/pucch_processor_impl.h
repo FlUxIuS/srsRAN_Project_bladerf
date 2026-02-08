@@ -1,6 +1,6 @@
 /*
  *
- * Copyright 2021-2025 Software Radio Systems Limited
+ * Copyright 2021-2026 Software Radio Systems Limited
  *
  * This file is part of srsRAN.
  *
@@ -27,7 +27,7 @@
 #include "srsran/phy/upper/channel_processors/pucch/pucch_detector.h"
 #include "srsran/phy/upper/channel_processors/pucch/pucch_processor.h"
 #include "srsran/phy/upper/channel_processors/uci/uci_decoder.h"
-#include "srsran/phy/upper/signal_processors/dmrs_pucch_estimator.h"
+#include "srsran/phy/upper/signal_processors/pucch/dmrs_pucch_estimator.h"
 #include "srsran/ran/pucch/pucch_constants.h"
 #include "srsran/ran/slot_pdu_capacity_constants.h"
 
@@ -68,8 +68,8 @@ public:
   pucch_processor_result process(const resource_grid_reader& grid, const format0_configuration& config) override;
 
   // See pucch_processor interface for documentation.
-  const pucch_format1_map<pucch_processor_result>& process(const resource_grid_reader&        grid,
-                                                           const format1_batch_configuration& config) override;
+  pucch_format1_map<pucch_processor_result> process(const resource_grid_reader&        grid,
+                                                    const format1_batch_configuration& config) override;
 
   // See pucch_processor interface for documentation.
   pucch_processor_result process(const resource_grid_reader& grid, const format2_configuration& config) override;
@@ -115,8 +115,6 @@ private:
   channel_estimate estimates;
   /// Temporal LLR storage.
   std::array<log_likelihood_ratio, pucch_constants::MAX_NOF_LLR> temp_llr;
-  /// PUCCH batch results.
-  pucch_format1_map<pucch_processor_result> batch_results;
 };
 
 } // namespace srsran

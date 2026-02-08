@@ -12,10 +12,9 @@
   labels:
     - kubernetes.io/hostname=dell-xr12
   requirements:
-    arch: amd64
     cpu:
-      requests: 20
-      limits: 20
+      requests: 10
+      limits: 10
     memory:
       requests: "60G"
       limits: "60G"
@@ -33,28 +32,8 @@
   environment:
     - RTSAN_OPTIONS: halt_on_error=false:suppress_equal_stacks=true
     - PATH: ${PATH}:/builds/softwareradiosystems/srsgnb/build/apps/gnb
-    - LD_LIBRARY_PATH: /opt/dpdk/${DPDK_VERSION}/lib/x86_64-linux-gnu/
+    - LD_LIBRARY_PATH: /opt/rohc/lib/:/opt/dpdk/${DPDK_VERSION}/lib/x86_64-linux-gnu/
   shared_files:
     - local_path: ${GNB_BUILD_PATH}/apps/gnb/gnb
       remote_path: /usr/local/bin/gnb
       is_executable: true
-
-- name: metrics-server
-  type: generic
-  requirements:
-    arch: amd64
-    cpu:
-      requests: 1
-      limits: 1
-    memory:
-      requests: "500Mi"
-    ephemeral-storage:
-      requests: "1G"
-  labels: ["kubernetes.io/hostname=k8s-worker-uhd1"]
-  environment:
-    - URL: ${RETINA_METRICS_SERVER_URL}
-    - ORG: ${RETINA_METRICS_SERVER_ORG}
-    - BUCKET: ${RETINA_METRICS_SERVER_BUCKET}
-    - TESTBED: ${RETINA_METRICS_SERVER_TESTBED}
-    - TOKEN: ${RETINA_METRICS_SERVER_TOKEN}
-  image: ${SRSGNB_REGISTRY_URI}/metrics_server:${METRICS_SERVER_VERSION}

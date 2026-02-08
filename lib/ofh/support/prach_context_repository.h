@@ -1,6 +1,6 @@
 /*
  *
- * Copyright 2021-2025 Software Radio Systems Limited
+ * Copyright 2021-2026 Software Radio Systems Limited
  *
  * This file is part of srsRAN.
  *
@@ -25,12 +25,16 @@
 #include "context_repository_helpers.h"
 #include "srsran/adt/bounded_bitset.h"
 #include "srsran/adt/expected.h"
+#include "srsran/adt/mpmc_queue.h"
+#include "srsran/adt/unique_function.h"
 #include "srsran/ofh/ofh_constants.h"
 #include "srsran/phy/support/prach_buffer.h"
 #include "srsran/phy/support/prach_buffer_context.h"
+#include "srsran/phy/support/shared_prach_buffer.h"
 #include "srsran/ran/prach/prach_constants.h"
 #include "srsran/ran/prach/prach_frequency_mapping.h"
 #include "srsran/ran/prach/prach_preamble_information.h"
+#include "srsran/srslog/logger.h"
 #include "srsran/srsvec/copy.h"
 #include <mutex>
 #include <numeric>
@@ -64,18 +68,22 @@ public:
     /// PRACH buffer context.
     prach_buffer_context context;
     /// PRACH buffer.
-    prach_buffer* buffer = nullptr;
+    shared_prach_buffer buffer;
   };
 
   /// Default constructor.
   prach_context() = default;
 
   /// Constructs an uplink PRACH context with the given PRACH buffer and PRACH buffer context.
-  prach_context(const prach_buffer_context& context, prach_buffer& buffer, std::optional<unsigned> start_symbol_) :
-    context_info({context, &buffer})
+  prach_context(const prach_buffer_context& context,
+                shared_prach_buffer         buffer,
+                std::optional<unsigned>     start_symbol_) :
+    context_info({.context = context, .buffer = std::move(buffer)})
   {
     srsran_assert(context.nof_fd_occasions == 1, "Only supporting one frequency domain occasion");
-    srsran_assert(context.nof_td_occasions == 1, "Only supporting one time domain occasion");
+    srsran_assert(is_short_preamble(context.format) ||
+                      (is_long_preamble(context.format) && context.nof_td_occasions == 1),
+                  "Only supporting one time domain occasion for long preamble format");
 
     // Get preamble information.
     preamble_info =
@@ -90,8 +98,32 @@ public:
 
     // Initialize statistics.
     for (unsigned i = 0; i != nof_symbols; ++i) {
-      buffer_stats.emplace_back(buffer.get_max_nof_ports(), preamble_info.sequence_length);
+      buffer_stats.emplace_back(context_info.buffer->get_max_nof_ports(), preamble_info.sequence_length);
     }
+  }
+
+  prach_context(const prach_context& other)
+  {
+    context_info.context = other.context_info.context;
+    context_info.buffer  = other.context_info.buffer.clone();
+    buffer_stats         = other.buffer_stats;
+    preamble_info        = other.preamble_info;
+    freq_mapping_info    = other.freq_mapping_info;
+    nof_symbols          = other.nof_symbols;
+    start_symbol         = other.start_symbol;
+  }
+
+  prach_context& operator=(const prach_context& other)
+  {
+    context_info.context = other.context_info.context;
+    context_info.buffer  = other.context_info.buffer.clone();
+    buffer_stats         = other.buffer_stats;
+    preamble_info        = other.preamble_info;
+    freq_mapping_info    = other.freq_mapping_info;
+    nof_symbols          = other.nof_symbols;
+    start_symbol         = other.start_symbol;
+
+    return *this;
   }
 
   /// Returns true if this context is empty, otherwise false.
@@ -152,7 +184,7 @@ public:
 
   /// Tries to get a complete PRACH buffer. A PRACH buffer is considered completed when all the PRBs for all the ports
   /// have been written.
-  expected<prach_context_information> try_getting_complete_prach_buffer() const
+  expected<prach_context_information> try_getting_complete_prach_buffer()
   {
     if (!context_info.buffer) {
       return make_unexpected(default_error_t{});
@@ -164,11 +196,11 @@ public:
       return make_unexpected(default_error_t{});
     }
 
-    return {context_info};
+    return {{context_info.context, std::move(context_info.buffer)}};
   }
 
   /// Returns the information of this PRACH context.
-  const prach_context_information& get_context_information() const { return context_info; }
+  prach_context_information pop_context_information() { return {context_info.context, std::move(context_info.buffer)}; }
 
 private:
   /// PRACH context information
@@ -188,6 +220,10 @@ private:
 /// PRACH context repository.
 class prach_context_repository
 {
+  using queue_type =
+      concurrent_queue<unique_task, concurrent_queue_policy::lockfree_mpmc, concurrent_queue_wait_policy::non_blocking>;
+
+  queue_type                 pending_context_to_add;
   std::vector<prach_context> buffer;
   //: TODO: make this lock free
   mutable std::mutex mutex;
@@ -207,18 +243,29 @@ class prach_context_repository
   }
 
 public:
-  explicit prach_context_repository(unsigned size_) : buffer(size_) {}
+  explicit prach_context_repository(unsigned size_) : pending_context_to_add(size_), buffer(size_) {}
 
   /// Adds the given entry to the repository at slot.
   void add(const prach_buffer_context& context,
-           prach_buffer&               buffer_,
-           std::optional<unsigned>     start_symbol,
-           std::optional<slot_point>   slot)
+           shared_prach_buffer         buffer_,
+           srslog::basic_logger&       logger,
+           std::optional<unsigned>     start_symbol)
   {
-    std::lock_guard<std::mutex> lock(mutex);
+    if (!pending_context_to_add.try_push([context, prach_buff = std::move(buffer_), start_symbol, this]() mutable {
+          std::lock_guard<std::mutex> lock(mutex);
+          entry(context.slot) = prach_context(context, std::move(prach_buff), start_symbol);
+        })) {
+      logger.warning("Failed to enqueue task to add the uplink context to the repository");
+    }
+  }
 
-    slot_point current_slot = slot.value_or(context.slot);
-    entry(current_slot)     = prach_context(context, buffer_, start_symbol);
+  /// Process the enqueued contexts to the repository.
+  void process_pending_contexts()
+  {
+    unique_task task;
+    while (pending_context_to_add.try_pop(task)) {
+      task();
+    }
   }
 
   /// Function to write the uplink PRACH buffer.
@@ -239,11 +286,10 @@ public:
   ///
   /// A PRACH buffer is considered completed when all the PRBs for all the ports have been written. If the pop is
   /// successful it clears the entry of the repository for that slot.
-  expected<prach_context::prach_context_information> try_poping_complete_prach_buffer(slot_point slot)
+  expected<prach_context::prach_context_information> try_popping_complete_prach_buffer(slot_point slot)
   {
     std::lock_guard<std::mutex> lock(mutex);
-
-    auto result = entry(slot).try_getting_complete_prach_buffer();
+    auto                        result = entry(slot).try_getting_complete_prach_buffer();
 
     // Clear the entry if the pop was a success.
     if (result) {
@@ -257,14 +303,13 @@ public:
   expected<prach_context::prach_context_information> pop_prach_buffer(slot_point slot)
   {
     std::lock_guard<std::mutex> lock(mutex);
-
-    auto& context = entry(slot);
+    auto&                       context = entry(slot);
 
     if (context.empty()) {
       return make_unexpected(default_error_t());
     }
 
-    auto result = context.get_context_information();
+    auto result = context.pop_context_information();
     context     = {};
 
     return result;
@@ -275,6 +320,14 @@ public:
   {
     std::lock_guard<std::mutex> lock(mutex);
     entry(slot) = {};
+  }
+
+  /// Clears the whole repository.
+  void clear()
+  {
+    for (auto& entry : buffer) {
+      entry = {};
+    }
   }
 };
 

@@ -1,6 +1,6 @@
 /*
  *
- * Copyright 2021-2025 Software Radio Systems Limited
+ * Copyright 2021-2026 Software Radio Systems Limited
  *
  * This file is part of srsRAN.
  *
@@ -27,6 +27,7 @@
 #include "srsran/ran/pdcch/dci_format.h"
 #include "srsran/ran/pdsch/pdsch_mcs.h"
 #include "srsran/ran/precoding/precoding_constants.h"
+#include "srsran/ran/resource_allocation/vrb_to_prb.h"
 #include "srsran/ran/rnti.h"
 #include "srsran/ran/slot_pdu_capacity_constants.h"
 #include "srsran/ran/time_alignment_config.h"
@@ -91,9 +92,9 @@ struct pdsch_information {
   /// Number of layers as per TS 38.211, Section 7.3.1.3. Values: {1,...,8}.
   unsigned nof_layers;
   /// Whether the PDSCH is interleaved via VRB-to-PRB mapping.
-  bool                  is_interleaved;
-  search_space_set_type ss_set_type;
-  dci_dl_format         dci_fmt;
+  vrb_to_prb::mapping_type vrb_prb_mapping;
+  search_space_set_type    ss_set_type;
+  dci_dl_format            dci_fmt;
   /// HARQ process number as per TS38.212 Section 7.3.1.1. Values: {0,...,15}.
   harq_id_t harq_id;
   /// Precoding information for the PDSCH. This field is empty in case of 1-antenna port setups.
@@ -115,7 +116,7 @@ struct ta_cmd_ce_payload {
 struct dl_msg_lc_info {
   /// Values of LCID for DL-SCH. See TS 38.321, Table 6.2.1-1.
   lcid_dl_sch_t lcid;
-  /// Number of scheduled bytes for this specific logical channel. {0..65535}.
+  /// Number of bytes available to fill in this SDU for the specified logical channel. {0..65535}.
   unsigned sched_bytes;
   /// Holds payload of CE except UE Contention Resolution Identity.
   std::variant<ta_cmd_ce_payload, dummy_ce_payload> ce_payload;

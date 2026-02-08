@@ -1,6 +1,6 @@
 /*
  *
- * Copyright 2021-2025 Software Radio Systems Limited
+ * Copyright 2021-2026 Software Radio Systems Limited
  *
  * This file is part of srsRAN.
  *
@@ -24,6 +24,7 @@
 
 #include "srsran/adt/complex.h"
 #include "srsran/adt/span.h"
+#include "srsran/phy/constants.h"
 #include "srsran/ran/pci.h"
 #include "srsran/srsvec/sc_prod.h"
 
@@ -74,10 +75,10 @@ public:
     unsigned         m             = M(phys_cell_id::NID_2(pci));
 
     // Copy sequence from offset to the end
-    srsvec::sc_prod(sequence_view.last(sequence_length - m), amplitude, out.first(sequence_length - m));
+    srsvec::sc_prod(out.first(sequence_length - m), sequence_view.last(sequence_length - m), amplitude);
 
     // Copy sequence from 0 to offset
-    srsvec::sc_prod(sequence_view.first(m), amplitude, out.last(m));
+    srsvec::sc_prod(out.last(m), sequence_view.first(m), amplitude);
   }
 
 private:

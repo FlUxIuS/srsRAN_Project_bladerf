@@ -1,6 +1,6 @@
 /*
  *
- * Copyright 2021-2025 Software Radio Systems Limited
+ * Copyright 2021-2026 Software Radio Systems Limited
  *
  * This file is part of srsRAN.
  *
@@ -31,6 +31,7 @@
 #include "srsran/f1ap/f1ap_message.h"
 #include "srsran/f1ap/gateways/f1c_connection_client.h"
 #include "srsran/f1u/du/f1u_rx_sdu_notifier.h"
+#include "srsran/mac/mac_paging_information_handler.h"
 #include "srsran/support/async/async_no_op_task.h"
 #include "srsran/support/async/fifo_async_task_scheduler.h"
 #include "srsran/support/executors/manual_task_worker.h"
@@ -149,7 +150,13 @@ public:
 
   f1ap_du_positioning_handler& get_positioning_handler() override { return *this; }
 
-  du_trp_info_response request_trp_info() override { return du_trp_info_response{}; }
+  du_trp_info_response request_trp_info() override
+  {
+    return du_trp_info_response{
+        {{.trp_id = trp_id_t{1}, .pci = MIN_PCI},
+         {.trp_id = trp_id_t{1}, .cgi = nr_cell_global_id_t{plmn_identity::test_value(), nr_cell_identity::min()}},
+         {.trp_id = trp_id_t{1}, .arfcn = 368500}}};
+  }
 
   async_task<du_positioning_info_response> request_positioning_info(const du_positioning_info_request& req) override
   {
@@ -266,8 +273,8 @@ public:
 
 protected:
   struct f1c_test_bearer {
-    // This user provided constructor is added here to fix a Clang compilation error related to the use of nested types
-    // with std::optional.
+    // This user provided constructor is added here to fix a Clang compilation error related to the use of nested
+    // types with std::optional.
     f1c_test_bearer() {}
 
     srb_id_t                  srb_id = srb_id_t::nulltype;
@@ -275,8 +282,8 @@ protected:
     f1c_bearer*               bearer = nullptr;
   };
   struct f1u_test_bearer {
-    // This user provided constructor is added here to fix a Clang compilation error related to the use of nested types
-    // with std::optional.
+    // This user provided constructor is added here to fix a Clang compilation error related to the use of nested
+    // types with std::optional.
     f1u_test_bearer() {}
 
     drb_id_t                  drb_id = drb_id_t::invalid;

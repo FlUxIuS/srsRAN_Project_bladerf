@@ -1,5 +1,5 @@
 #
-# Copyright 2021-2025 Software Radio Systems Limited
+# Copyright 2021-2026 Software Radio Systems Limited
 #
 # This file is part of srsRAN
 #
@@ -19,13 +19,13 @@
 #
 
 set(SOURCES
+        error_notifier_dispatcher.cpp
+        error_notifier_dummy.cpp
+        slot_data_message_notifier_dispatcher.cpp
         slot_data_message_notifier_dummy.cpp
-        slot_error_notifier_dummy.cpp
+        slot_last_message_notifier_dispatcher.cpp
         slot_last_message_notifier_dummy.cpp
         slot_time_notifier_dummy.cpp
-        slot_data_message_notifier_dispatcher.cpp
-        slot_error_notifier_dispatcher.cpp
-        slot_last_message_notifier_dispatcher.cpp
 )
 
 add_library(srsran_fapi_decorator_helpers STATIC ${SOURCES})

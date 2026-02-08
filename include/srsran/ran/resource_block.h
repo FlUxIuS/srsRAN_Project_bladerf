@@ -1,6 +1,6 @@
 /*
  *
- * Copyright 2021-2025 Software Radio Systems Limited
+ * Copyright 2021-2026 Software Radio Systems Limited
  *
  * This file is part of srsRAN.
  *
@@ -27,6 +27,11 @@
 #include <limits>
 
 namespace srsran {
+
+// Tags used to differentiate RB types.
+struct crb_tag {};
+struct prb_tag {};
+struct vrb_tag {};
 
 /// Maximum number of PRBs of a UE carrier, for any SCS.
 /// \remark See TS 38.331 - "maxNrofPhysicalResourceBlocks".

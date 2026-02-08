@@ -1,6 +1,6 @@
 /*
  *
- * Copyright 2021-2025 Software Radio Systems Limited
+ * Copyright 2021-2026 Software Radio Systems Limited
  *
  * This file is part of srsRAN.
  *
@@ -45,7 +45,7 @@ struct sctp_socket_params {
   std::optional<std::chrono::milliseconds> rto_max;
   std::optional<int32_t>                   init_max_attempts;
   std::optional<std::chrono::milliseconds> max_init_timeo;
-  std::optional<std::chrono::seconds>      hb_interval;
+  std::optional<std::chrono::milliseconds> hb_interval;
   std::optional<int32_t>                   assoc_max_rxt;
   std::optional<bool>                      nodelay;
 };

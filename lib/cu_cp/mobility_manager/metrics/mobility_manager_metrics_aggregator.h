@@ -1,6 +1,6 @@
 /*
  *
- * Copyright 2021-2025 Software Radio Systems Limited
+ * Copyright 2021-2026 Software Radio Systems Limited
  *
  * This file is part of srsRAN.
  *
@@ -34,6 +34,12 @@ public:
 
   /// \brief Aggregates the metrics for the successful handover preparation.
   void aggregate_successful_handover_preparation();
+
+  /// \brief Aggregates the metrics for the requested handover execution.
+  void aggregate_requested_handover_execution();
+
+  /// \brief Aggregates the metrics for the successful handover execution.
+  void aggregate_successful_handover_execution();
 
   mobility_management_metrics request_metrics_report() const;
 

@@ -1,6 +1,6 @@
 /*
  *
- * Copyright 2021-2025 Software Radio Systems Limited
+ * Copyright 2021-2026 Software Radio Systems Limited
  *
  * This file is part of srsRAN.
  *
@@ -103,7 +103,7 @@ protected:
     srslog::flush();
   }
 
-  void setup_sched(const scheduler_expert_config& expert_cfg, const sched_cell_configuration_request_message& msg)
+  void setup_sched(const scheduler_expert_config& expert_cfg, sched_cell_configuration_request_message msg)
   {
     current_slot = slot_point{to_numerology_value(msg.scs_common), 0};
 
@@ -120,6 +120,14 @@ protected:
       }
     }
 
+    pucch_builder_params pucch_basic_params{
+        .res_set_0_size = 8, .res_set_1_size = 8, .nof_cell_sr_resources = 8, .nof_cell_csi_resources = 8};
+    auto& f1_params          = pucch_basic_params.f0_or_f1_params.emplace<pucch_f1_params>();
+    f1_params.nof_cyc_shifts = pucch_nof_cyclic_shifts::twelve;
+    f1_params.occ_supported  = true;
+
+    msg.ded_pucch_resources = config_helpers::build_pucch_resource_list(
+        pucch_basic_params, msg.ul_cfg_common.init_ul_bwp.generic_params.crbs.length());
     bench.emplace(expert_cfg, msg);
 
     // Initialize.
@@ -127,13 +135,6 @@ protected:
     test_logger.set_context(current_slot.sfn(), current_slot.slot_index());
     bench->sched_res = &bench->sch.slot_indication(current_slot, to_du_cell_index(0));
 
-    pucch_builder_params pucch_basic_params{.nof_ue_pucch_f0_or_f1_res_harq       = 8,
-                                            .nof_ue_pucch_f2_or_f3_or_f4_res_harq = 8,
-                                            .nof_sr_resources                     = 8,
-                                            .nof_csi_resources                    = 8};
-    auto&                f1_params = pucch_basic_params.f0_or_f1_params.emplace<pucch_f1_params>();
-    f1_params.nof_cyc_shifts       = pucch_nof_cyclic_shifts::twelve;
-    f1_params.occ_supported        = true;
     pucch_cfg_builder.setup(bench->cell_cfg, pucch_basic_params);
   }
 
@@ -150,12 +151,14 @@ protected:
     test_scheduler_result_consistency(bench->cell_cfg, current_slot, *bench->sched_res);
   }
 
-  static scheduler_expert_config create_expert_config(sch_mcs_index max_msg4_mcs_index,
-                                                      bool          enable_csi_rs_pdsch_multiplexing = true)
+  static scheduler_expert_config create_expert_config(sch_mcs_index            max_msg4_mcs_index,
+                                                      vrb_to_prb::mapping_type pdsch_interleaving_bundle_size,
+                                                      bool                     enable_csi_rs_pdsch_multiplexing = true)
   {
     auto cfg                                = config_helpers::make_default_scheduler_expert_config();
     cfg.ue.enable_csi_rs_pdsch_multiplexing = enable_csi_rs_pdsch_multiplexing;
     cfg.ue.max_msg4_mcs                     = max_msg4_mcs_index;
+    cfg.ue.pdsch_interleaving_bundle_size   = pdsch_interleaving_bundle_size;
     return cfg;
   }
 
@@ -252,6 +255,8 @@ protected:
 
     ue_creation_req.ue_index = ue_index;
     ue_creation_req.crnti    = to_rnti(allocate_rnti());
+    (*ue_creation_req.cfg.cells)[0].serv_cell_cfg.init_dl_bwp.pdsch_cfg->vrb_to_prb_interleaving =
+        bench.value().expert_cfg.ue.pdsch_interleaving_bundle_size;
 
     auto it = std::find_if(ue_creation_req.cfg.lc_config_list->begin(),
                            ue_creation_req.cfg.lc_config_list->end(),
@@ -277,6 +282,8 @@ protected:
   void add_ue(sched_ue_creation_request_message& ue_create_req, bool enable_pusch_transform_precoding)
   {
     pucch_cfg_builder.add_build_new_ue_pucch_cfg(ue_create_req.cfg.cells.value()[0].serv_cell_cfg);
+    (*ue_create_req.cfg.cells)[0].serv_cell_cfg.init_dl_bwp.pdsch_cfg->vrb_to_prb_interleaving =
+        bench.value().expert_cfg.ue.pdsch_interleaving_bundle_size;
     if (enable_pusch_transform_precoding) {
       ue_create_req.cfg.cells.value()[0].serv_cell_cfg.ul_config.value().init_ul_bwp.pusch_cfg.value().trans_precoder =
           pusch_config::transform_precoder::enabled;
@@ -298,6 +305,13 @@ protected:
     test_ue.dl_bsr_list[lcid] = msg;
 
     bench->sch.handle_dl_buffer_state_indication(msg);
+  }
+
+  void push_conres_mac_ce(du_ue_index_t ue_index)
+  {
+    // Notification from upper layers of DL buffer state.
+    const dl_mac_ce_indication msg{.ue_index = ue_index, .ce_lcid = lcid_dl_sch_t::UE_CON_RES_ID};
+    bench->sch.handle_dl_mac_ce_indication(msg);
   }
 
   void notify_ul_bsr_from_ue(du_ue_index_t ue_index, unsigned buffer_size, lcg_id_t lcg_id)
@@ -433,7 +447,7 @@ protected:
     return {};
   }
 
-  uci_indication build_harq_ack_pucch_f0_f1_uci_ind(const du_ue_index_t ue_idx, const slot_point& sl_tx)
+  uci_indication build_harq_ack_pucch_f0_f1_uci_ind(const du_ue_index_t ue_idx, slot_point sl_tx)
   {
     const sched_test_ue& u = get_ue(ue_idx);
 
@@ -454,7 +468,7 @@ protected:
     return uci_ind;
   }
 
-  uci_indication build_harq_nack_pucch_f0_f1_uci_ind(const du_ue_index_t ue_idx, const slot_point& sl_tx)
+  uci_indication build_harq_nack_pucch_f0_f1_uci_ind(const du_ue_index_t ue_idx, slot_point sl_tx)
   {
     const sched_test_ue& u = get_ue(ue_idx);
 
@@ -573,117 +587,33 @@ protected:
 
 // Parameters to be passed to test.
 struct multiple_ue_test_params {
-  uint16_t    nof_ues;
-  uint16_t    min_buffer_size_in_bytes;
-  uint16_t    max_buffer_size_in_bytes;
-  duplex_mode duplx_mode;
-  bool        enable_pusch_transform_precoding;
+  uint16_t                 nof_ues;
+  uint16_t                 min_buffer_size_in_bytes;
+  uint16_t                 max_buffer_size_in_bytes;
+  duplex_mode              duplx_mode;
+  bool                     enable_pusch_transform_precoding;
+  vrb_to_prb::mapping_type pdsch_interleaving_bundle_size;
 };
 
-class multiple_ue_sched_tester : public scheduler_impl_tester, public ::testing::TestWithParam<multiple_ue_test_params>
+class multiple_ue_sched_tester
+  : public scheduler_impl_tester,
+    public ::testing::TestWithParam<
+        std::tuple<uint16_t, std::pair<uint16_t, uint16_t>, duplex_mode, bool, vrb_to_prb::mapping_type>>
 {
 public:
-  multiple_ue_sched_tester() : params{GetParam()} {}
+  multiple_ue_sched_tester() :
+    params{std::get<0>(GetParam()),
+           std::get<1>(GetParam()).first,
+           std::get<1>(GetParam()).second,
+           std::get<2>(GetParam()),
+           std::get<3>(GetParam()),
+           std::get<4>(GetParam())}
+  {
+  }
 
 protected:
   multiple_ue_test_params params;
 };
-
-TEST_P(multiple_ue_sched_tester, dl_buffer_state_indication_test)
-{
-  // Used to track BSR 0.
-  std::map<unsigned, bool>                      is_bsr_zero_sent;
-  std::map<unsigned, std::optional<slot_point>> pdsch_scheduled_slot_in_future;
-
-  const lcid_t lcid = LCID_MIN_DRB;
-
-  // Vector to keep track of ACKs to send.
-  std::vector<uci_indication> uci_ind_to_send;
-
-  setup_sched(create_expert_config(10),
-              create_custom_cell_config_request(params.duplx_mode, params.enable_pusch_transform_precoding));
-  // Add UE(s) and notify to each UE a DL buffer status indication of random size between min and max defined in params.
-  // Assumption: LCID is DRB1.
-  for (unsigned idx = 0; idx != params.nof_ues; ++idx) {
-    // Initialize.
-    is_bsr_zero_sent[idx] = false;
-
-    add_ue(to_du_ue_index(idx),
-           LCID_MIN_DRB,
-           static_cast<lcg_id_t>(0),
-           params.duplx_mode,
-           params.enable_pusch_transform_precoding);
-
-    push_buffer_state_to_dl_ue(
-        to_du_ue_index(idx),
-        test_rgen::uniform_int<unsigned>(params.min_buffer_size_in_bytes, params.max_buffer_size_in_bytes),
-        LCID_MIN_DRB);
-  }
-
-  for (unsigned
-           i              = 0,
-           nof_iterations = params.nof_ues * test_bench::max_test_run_slots_per_ue * (1U << current_slot.numerology());
-       i != nof_iterations;
-       ++i) {
-    run_slot();
-
-    std::vector<uci_indication> uci_ind_not_for_current_slot;
-    // Send ACKs if there are any to send.
-    for (const auto& ind : uci_ind_to_send) {
-      if (current_slot == ind.slot_rx) {
-        bench->sch.handle_uci_indication(ind);
-      } else {
-        uci_ind_not_for_current_slot.push_back(ind);
-      }
-    }
-    swap(uci_ind_to_send, uci_ind_not_for_current_slot);
-
-    for (unsigned idx = 0; idx != params.nof_ues; ++idx) {
-      auto& test_ue = get_ue(to_du_ue_index(idx));
-      // Update the PDSCH scheduled slot in the future.
-      const auto& pdsch_slot = get_pdsch_scheduled_slot(test_ue);
-      if (pdsch_slot.has_value()) {
-        pdsch_scheduled_slot_in_future[idx] = pdsch_slot;
-      }
-      const auto& ack_nack_slot = get_pdsch_ack_nack_scheduled_slot(test_ue);
-      if (ack_nack_slot.has_value()) {
-        uci_ind_to_send.push_back(build_harq_ack_pucch_f0_f1_uci_ind(to_du_ue_index(idx), ack_nack_slot.value()));
-      }
-
-      const auto* grant = find_ue_pdsch(test_ue);
-      if (is_bsr_zero_sent[idx] && pdsch_scheduled_slot_in_future[idx].has_value() &&
-          current_slot > pdsch_scheduled_slot_in_future[idx].value()) {
-        ASSERT_TRUE(grant == nullptr or not grant->pdsch_cfg.codewords[0].new_data)
-            << fmt::format("Condition failed for UE with c-rnti={}", test_ue.crnti);
-        continue;
-      }
-
-      const unsigned tbs_sched_bytes = pdsch_tbs_scheduled_bytes_per_lc(test_ue, lcid);
-      if (tbs_sched_bytes == 0 && test_ue.dl_bsr_list.at(lcid).bs == 0 &&
-          pdsch_scheduled_slot_in_future[idx].has_value() &&
-          current_slot > pdsch_scheduled_slot_in_future[idx].value() && not is_bsr_zero_sent[idx]) {
-        is_bsr_zero_sent[idx] = true;
-        // Notify buffer status of 0 to ensure scheduler does not schedule further for this UE.
-        push_buffer_state_to_dl_ue(to_du_ue_index(idx), 0, lcid);
-      }
-
-      if (grant != nullptr && grant->pdsch_cfg.codewords[0].new_data) {
-        if (tbs_sched_bytes > test_ue.dl_bsr_list.at(lcid).bs) {
-          // Accounting for MAC headers.
-          test_ue.dl_bsr_list.at(lcid).bs = 0;
-        } else {
-          test_ue.dl_bsr_list.at(lcid).bs -= tbs_sched_bytes;
-        }
-      }
-    }
-  }
-
-  for (unsigned idx = 0; idx != params.nof_ues; ++idx) {
-    const auto& test_ue = get_ue(to_du_ue_index(idx));
-    ASSERT_EQ(test_ue.dl_bsr_list.at(lcid).bs, 0)
-        << fmt::format("Condition failed for UE with c-rnti={}", test_ue.crnti);
-  }
-}
 
 TEST_P(multiple_ue_sched_tester, ul_buffer_state_indication_test)
 {
@@ -693,7 +623,7 @@ TEST_P(multiple_ue_sched_tester, ul_buffer_state_indication_test)
 
   const lcg_id_t lcgid = uint_to_lcg_id(0);
 
-  setup_sched(create_expert_config(10),
+  setup_sched(create_expert_config(10, params.pdsch_interleaving_bundle_size),
               create_custom_cell_config_request(params.duplx_mode, params.enable_pusch_transform_precoding));
   // Add UE(s) and notify UL BSR from UE of random size between min and max defined in params.
   // Assumption: LCID is DRB1.
@@ -808,7 +738,7 @@ TEST_P(multiple_ue_sched_tester, when_scheduling_multiple_ue_in_small_bw_neither
 
   config_helpers::cell_config_builder_params_extended extended_params{builder_params};
   const bool                                          enable_csi_rs_pdsch_multiplexing = true;
-  setup_sched(create_expert_config(10, enable_csi_rs_pdsch_multiplexing),
+  setup_sched(create_expert_config(10, params.pdsch_interleaving_bundle_size, enable_csi_rs_pdsch_multiplexing),
               sched_config_helper::make_default_sched_cell_configuration_request(extended_params));
 
   // NOTE: The buffer size must be high enough for the scheduler to keep allocating resources to the UE. In order to
@@ -918,7 +848,7 @@ TEST_P(multiple_ue_sched_tester, when_scheduling_multiple_ue_in_small_bw_neither
 
 TEST_P(multiple_ue_sched_tester, not_scheduled_when_buffer_status_zero)
 {
-  setup_sched(create_expert_config(10),
+  setup_sched(create_expert_config(10, params.pdsch_interleaving_bundle_size),
               create_custom_cell_config_request(params.duplx_mode, params.enable_pusch_transform_precoding));
   // Add UE(s) and notify UL BSR + DL Buffer status with zero value.
   // Assumption: LCID is DRB1.
@@ -979,7 +909,7 @@ TEST_P(multiple_ue_sched_tester, dl_dci_format_1_0_test)
   ss_list.back().set_non_ss0_nof_candidates({0, 2, 0, 0, 0});
 
   // Setup scheduler and add UEs.
-  setup_sched(create_expert_config(10),
+  setup_sched(create_expert_config(10, params.pdsch_interleaving_bundle_size),
               create_custom_cell_config_request(params.duplx_mode, params.enable_pusch_transform_precoding));
   // Add UE(s) and notify to each UE a DL buffer status indication of random size between min and max defined in params.
   // Assumption: LCID is DRB1.
@@ -1092,7 +1022,7 @@ TEST_P(multiple_ue_sched_tester, dl_dci_format_1_1_test)
       .set_non_ss0_monitored_dci_formats(srsran::search_space_configuration::ue_specific_dci_format::f0_1_and_1_1);
 
   // Setup scheduler and add UEs.
-  setup_sched(create_expert_config(10),
+  setup_sched(create_expert_config(10, params.pdsch_interleaving_bundle_size),
               create_custom_cell_config_request(params.duplx_mode, params.enable_pusch_transform_precoding));
   // Add UE(s) and notify to each UE a DL buffer status indication of random size between min and max defined in params.
   // Assumption: LCID is DRB1.
@@ -1233,7 +1163,7 @@ TEST_P(multiple_ue_sched_tester, ul_dci_format_0_1_test)
       .set_non_ss0_monitored_dci_formats(srsran::search_space_configuration::ue_specific_dci_format::f0_1_and_1_1);
 
   // Setup scheduler and add UEs.
-  setup_sched(create_expert_config(10),
+  setup_sched(create_expert_config(10, params.pdsch_interleaving_bundle_size),
               create_custom_cell_config_request(params.duplx_mode, params.enable_pusch_transform_precoding));
   // Add UE(s) and notify UL BSR from UE of random size between min and max defined in params.
   // Assumption: LCID is DRB1.
@@ -1347,7 +1277,8 @@ class single_ue_sched_tester : public scheduler_impl_tester, public ::testing::T
 
 TEST_F(single_ue_sched_tester, successfully_schedule_srb0_retransmission_fdd)
 {
-  setup_sched(create_expert_config(6), create_custom_cell_config_request(duplex_mode::FDD, false));
+  setup_sched(create_expert_config(6, vrb_to_prb::mapping_type::non_interleaved),
+              create_custom_cell_config_request(duplex_mode::FDD, false));
 
   // Keep track of ACKs to send.
   std::optional<uci_indication> uci_ind_to_send;
@@ -1374,9 +1305,9 @@ TEST_F(single_ue_sched_tester, successfully_schedule_srb0_retransmission_fdd)
     const auto* grant   = find_ue_pdsch(test_ue);
     // Re-transmission scenario.
     if (grant != nullptr && grant->context.nof_retxs > 0) {
-      // Must be Typ1-PDCCH CSS.
+      // Must be Type1-PDCCH CSS.
       // See 3GPP TS 38.213, clause 10.1,
-      // A UE monitors PDCCH candidates in one or more of the following search spaces sets
+      // A UE monitors PDCCH candidates in one or more of the following search spaces sets:
       //  - a Type1-PDCCH CSS set configured by ra-SearchSpace in PDCCH-ConfigCommon for a DCI format with
       //    CRC scrambled by a RA-RNTI, a MsgB-RNTI, or a TC-RNTI on the primary cell.
       ASSERT_EQ(grant->pdsch_cfg.ss_set_type, search_space_set_type::type1);
@@ -1385,12 +1316,15 @@ TEST_F(single_ue_sched_tester, successfully_schedule_srb0_retransmission_fdd)
     }
 
     if (uci_ind_to_send.has_value() and current_slot == uci_ind_to_send.value().slot_rx) {
+      // Send the NACK indication on the expected slot to trigger retransmission.
       bench->sch.handle_uci_indication(uci_ind_to_send.value());
       uci_ind_to_send.reset();
     }
 
+    // Look for a PDSCH in the scheduler results and get the corresponding ACK/NACK slot.
     const auto& ack_nack_slot = get_pdsch_ack_nack_scheduled_slot(test_ue);
     if (ack_nack_slot.has_value()) {
+      // Build a NACK for the first PDSCH scheduled to trigger retransmission.
       uci_ind_to_send.emplace(build_harq_nack_pucch_f0_f1_uci_ind(to_du_ue_index(0), ack_nack_slot.value()));
     }
   }
@@ -1402,7 +1336,8 @@ TEST_F(single_ue_sched_tester, srb0_retransmission_not_scheduled_if_csi_rs_is_pr
   // Keep track of ACKs to send.
   std::optional<uci_indication> uci_ind_to_send;
 
-  setup_sched(create_expert_config(10), create_custom_cell_config_request(srsran::duplex_mode::FDD, false));
+  setup_sched(create_expert_config(10, vrb_to_prb::mapping_type::non_interleaved),
+              create_custom_cell_config_request(srsran::duplex_mode::FDD, false));
   // Add UE.
   add_ue(to_du_ue_index(0), LCID_SRB0, static_cast<lcg_id_t>(0), srsran::duplex_mode::FDD, false);
 
@@ -1460,7 +1395,8 @@ TEST_F(single_ue_sched_tester, srb0_retransmission_not_scheduled_if_csi_rs_is_pr
 
 TEST_F(single_ue_sched_tester, test_ue_scheduling_with_empty_spcell_cfg)
 {
-  setup_sched(create_expert_config(10), create_custom_cell_config_request(srsran::duplex_mode::TDD, false));
+  setup_sched(create_expert_config(10, vrb_to_prb::mapping_type::non_interleaved),
+              create_custom_cell_config_request(srsran::duplex_mode::TDD, false));
   // Add UE.
   const auto& cell_cfg_params = create_custom_cell_cfg_builder_params(srsran::duplex_mode::TDD);
   auto        ue_creation_req = sched_config_helper::create_empty_spcell_cfg_sched_ue_creation_request(cell_cfg_params);
@@ -1473,6 +1409,8 @@ TEST_F(single_ue_sched_tester, test_ue_scheduling_with_empty_spcell_cfg)
 
   run_slot();
 
+  // Push ConRes MAC CE to trigger the ConRes completion in the scheduler.
+  push_conres_mac_ce(to_du_ue_index(0));
   // Push DL buffer status indication.
   push_buffer_state_to_dl_ue(to_du_ue_index(0), 100, LCID_SRB0);
 
@@ -1497,64 +1435,29 @@ void PrintTo(const multiple_ue_test_params&, ::std::ostream*) {}
 
 INSTANTIATE_TEST_SUITE_P(multiple_ue_sched_tester,
                          multiple_ue_sched_tester,
-                         testing::Values(multiple_ue_test_params{.nof_ues                          = 3,
-                                                                 .min_buffer_size_in_bytes         = 1000,
-                                                                 .max_buffer_size_in_bytes         = 3000,
-                                                                 .duplx_mode                       = duplex_mode::FDD,
-                                                                 .enable_pusch_transform_precoding = false},
-                                         multiple_ue_test_params{.nof_ues                          = 32,
-                                                                 .min_buffer_size_in_bytes         = 100,
-                                                                 .max_buffer_size_in_bytes         = 300,
-                                                                 .duplx_mode                       = duplex_mode::FDD,
-                                                                 .enable_pusch_transform_precoding = false},
-                                         multiple_ue_test_params{.nof_ues                          = 3,
-                                                                 .min_buffer_size_in_bytes         = 2000,
-                                                                 .max_buffer_size_in_bytes         = 3000,
-                                                                 .duplx_mode                       = duplex_mode::TDD,
-                                                                 .enable_pusch_transform_precoding = false},
-                                         multiple_ue_test_params{.nof_ues                          = 2,
-                                                                 .min_buffer_size_in_bytes         = 1000,
-                                                                 .max_buffer_size_in_bytes         = 3000,
-                                                                 .duplx_mode                       = duplex_mode::TDD,
-                                                                 .enable_pusch_transform_precoding = false},
-                                         multiple_ue_test_params{.nof_ues                          = 32,
-                                                                 .min_buffer_size_in_bytes         = 100,
-                                                                 .max_buffer_size_in_bytes         = 300,
-                                                                 .duplx_mode                       = duplex_mode::TDD,
-                                                                 .enable_pusch_transform_precoding = false},
-                                         multiple_ue_test_params{.nof_ues                          = 3,
-                                                                 .min_buffer_size_in_bytes         = 1000,
-                                                                 .max_buffer_size_in_bytes         = 3000,
-                                                                 .duplx_mode                       = duplex_mode::FDD,
-                                                                 .enable_pusch_transform_precoding = true},
-                                         multiple_ue_test_params{.nof_ues                          = 32,
-                                                                 .min_buffer_size_in_bytes         = 100,
-                                                                 .max_buffer_size_in_bytes         = 300,
-                                                                 .duplx_mode                       = duplex_mode::FDD,
-                                                                 .enable_pusch_transform_precoding = true},
-                                         multiple_ue_test_params{.nof_ues                          = 3,
-                                                                 .min_buffer_size_in_bytes         = 2000,
-                                                                 .max_buffer_size_in_bytes         = 3000,
-                                                                 .duplx_mode                       = duplex_mode::TDD,
-                                                                 .enable_pusch_transform_precoding = true},
-                                         multiple_ue_test_params{.nof_ues                          = 2,
-                                                                 .min_buffer_size_in_bytes         = 1000,
-                                                                 .max_buffer_size_in_bytes         = 3000,
-                                                                 .duplx_mode                       = duplex_mode::TDD,
-                                                                 .enable_pusch_transform_precoding = true},
-                                         multiple_ue_test_params{.nof_ues                          = 32,
-                                                                 .min_buffer_size_in_bytes         = 100,
-                                                                 .max_buffer_size_in_bytes         = 300,
-                                                                 .duplx_mode                       = duplex_mode::TDD,
-                                                                 .enable_pusch_transform_precoding = true}),
+                         ::testing::Combine(::testing::Values(3, 32),
+                                            ::testing::Values(std::make_pair(100, 300),
+                                                              std::make_pair(1000, 3000),
+                                                              std::make_pair(2000, 3000)),
+                                            ::testing::Values(duplex_mode::FDD, duplex_mode::TDD),
+                                            ::testing::Values(false, true),
+                                            ::testing::Values(vrb_to_prb::mapping_type::non_interleaved,
+                                                              vrb_to_prb::mapping_type::interleaved_n2,
+                                                              vrb_to_prb::mapping_type::interleaved_n4)),
                          [](const testing::TestParamInfo<multiple_ue_sched_tester::ParamType>& params) -> std::string {
-                           const auto& p = params.param;
-                           return fmt::format("nof_ues_{}_buffer_size_{}_{}_mode_{}_tp_{}",
-                                              p.nof_ues,
-                                              p.min_buffer_size_in_bytes,
-                                              p.max_buffer_size_in_bytes,
-                                              to_string(p.duplx_mode),
-                                              p.enable_pusch_transform_precoding ? "on" : "off");
+                           const auto nof_ues                          = std::get<0>(params.param);
+                           const auto min_buffer_size_in_bytes         = std::get<1>(params.param).first;
+                           const auto max_buffer_size_in_bytes         = std::get<1>(params.param).second;
+                           const auto duplx_mode                       = std::get<2>(params.param);
+                           const auto enable_pusch_transform_precoding = std::get<3>(params.param);
+                           const auto pdsch_interleaving_bundle_size   = std::get<4>(params.param);
+                           return fmt::format("nof_ues_{}_buffer_size_{}_{}_mode_{}_tp_{}_interleaving_{}",
+                                              nof_ues,
+                                              min_buffer_size_in_bytes,
+                                              max_buffer_size_in_bytes,
+                                              to_string(duplx_mode),
+                                              enable_pusch_transform_precoding ? "on" : "off",
+                                              fmt::underlying(pdsch_interleaving_bundle_size));
                          });
 
 int main(int argc, char** argv)

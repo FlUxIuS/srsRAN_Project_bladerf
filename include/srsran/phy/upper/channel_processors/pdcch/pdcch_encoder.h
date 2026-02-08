@@ -1,6 +1,6 @@
 /*
  *
- * Copyright 2021-2025 Software Radio Systems Limited
+ * Copyright 2021-2026 Software Radio Systems Limited
  *
  * This file is part of srsRAN.
  *
@@ -36,7 +36,7 @@ public:
   struct config_t {
     /// Number of rate-matched bits.
     unsigned E;
-    /// RNTI used for CRC bits scrambling according to TS 38.212 section 7.3.2.
+    /// RNTI used for CRC bits scrambling according to TS38.212 Section 7.3.2.
     unsigned rnti;
   };
 

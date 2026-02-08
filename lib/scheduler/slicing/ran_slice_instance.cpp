@@ -1,6 +1,6 @@
 /*
  *
- * Copyright 2021-2025 Software Radio Systems Limited
+ * Copyright 2021-2026 Software Radio Systems Limited
  *
  * This file is part of srsRAN.
  *
@@ -35,13 +35,14 @@ static unsigned get_min_k2(span<const pusch_time_domain_resource_allocation> pus
 
 ran_slice_instance::ran_slice_instance(ran_slice_id_t                 id_,
                                        const cell_configuration&      cell_cfg_,
-                                       const slice_rrm_policy_config& cfg_) :
+                                       const slice_rrm_policy_config& cfg_,
+                                       ue_repository&                 ues_) :
   id(id_),
   cell_cfg(&cell_cfg_),
   cfg(cfg_),
   min_k2(get_min_k2(cell_cfg->ul_cfg_common.init_ul_bwp.pusch_cfg_common->pusch_td_alloc_list)),
   pusch_rb_count_per_slot(get_allocator_ring_size_gt_min(SCHEDULER_MAX_K2 + cell_cfg->ntn_cs_koffset)),
-  slice_ues(id, cell_cfg->cell_index)
+  slice_ues(id, cell_cfg->cell_index, ues_)
 {
   std::fill(pusch_rb_count_per_slot.begin(), pusch_rb_count_per_slot.end(), 0);
 }
@@ -61,10 +62,12 @@ void ran_slice_instance::slot_indication(slot_point slot_tx)
   pusch_slot_to_clear = 0;
 
   // Reset last alloc slot if the difference becomes too large, to avoid ambiguity.
-  if (last_pdsch_alloc_slot.valid() and slot_tx > last_pdsch_alloc_slot + MAX_SLOTS_SINCE_LAST_PXSCH) {
+  if (last_pdsch_alloc_slot.valid() and
+      slot_tx > last_pdsch_alloc_slot + MAX_SLOTS_SINCE_LAST_PXSCH + cell_cfg->ntn_cs_koffset) {
     last_pdsch_alloc_slot.clear();
   }
-  if (last_pusch_alloc_slot.valid() and slot_tx > last_pusch_alloc_slot + MAX_SLOTS_SINCE_LAST_PXSCH) {
+  if (last_pusch_alloc_slot.valid() and
+      slot_tx > last_pusch_alloc_slot + MAX_SLOTS_SINCE_LAST_PXSCH + cell_cfg->ntn_cs_koffset) {
     last_pusch_alloc_slot.clear();
   }
 }

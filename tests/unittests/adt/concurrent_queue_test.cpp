@@ -1,6 +1,6 @@
 /*
  *
- * Copyright 2021-2025 Software Radio Systems Limited
+ * Copyright 2021-2026 Software Radio Systems Limited
  *
  * This file is part of srsRAN.
  *
@@ -20,6 +20,7 @@
  *
  */
 
+#include "srsran/adt/moodycamel_bounded_mpmc_queue.h"
 #include "srsran/adt/moodycamel_mpmc_queue.h"
 #include "srsran/adt/mpmc_queue.h"
 #include "srsran/adt/mutexed_mpmc_queue.h"
@@ -83,7 +84,9 @@ using bounded_non_blocking_queue_types =
               concurrent_queue<int, qpolicy::lockfree_mpmc, wpolicy::non_blocking>,
               concurrent_queue<moveonly_test_object, qpolicy::lockfree_mpmc, wpolicy::non_blocking>,
               concurrent_queue<int, qpolicy::locking_mpsc, wpolicy::non_blocking>,
-              concurrent_queue<moveonly_test_object, qpolicy::locking_mpsc, wpolicy::non_blocking>>;
+              concurrent_queue<moveonly_test_object, qpolicy::locking_mpsc, wpolicy::non_blocking>,
+              concurrent_queue<int, qpolicy::moodycamel_lockfree_bounded_mpmc, wpolicy::non_blocking>,
+              concurrent_queue<moveonly_test_object, qpolicy::moodycamel_lockfree_bounded_mpmc, wpolicy::non_blocking>>;
 using unbounded_non_blocking_queue_types =
     type_list<concurrent_queue<int, qpolicy::moodycamel_lockfree_mpmc, wpolicy::non_blocking>,
               concurrent_queue<moveonly_test_object, qpolicy::moodycamel_lockfree_mpmc, wpolicy::non_blocking>>;
@@ -100,7 +103,9 @@ using bounded_blocking_queue_types =
               concurrent_queue<int, qpolicy::locking_mpsc, wpolicy::sleep>,
               concurrent_queue<moveonly_test_object, qpolicy::locking_mpsc, wpolicy::sleep>,
               concurrent_queue<int, qpolicy::locking_mpsc, wpolicy::condition_variable>,
-              concurrent_queue<moveonly_test_object, qpolicy::locking_mpsc, wpolicy::condition_variable>>;
+              concurrent_queue<moveonly_test_object, qpolicy::locking_mpsc, wpolicy::condition_variable>,
+              concurrent_queue<int, qpolicy::moodycamel_lockfree_bounded_mpmc, wpolicy::sleep>,
+              concurrent_queue<moveonly_test_object, qpolicy::moodycamel_lockfree_bounded_mpmc, wpolicy::sleep>>;
 using unbounded_blocking_queue_types =
     type_list<concurrent_queue<int, qpolicy::moodycamel_lockfree_mpmc, wpolicy::sleep>,
               concurrent_queue<moveonly_test_object, qpolicy::moodycamel_lockfree_mpmc, wpolicy::sleep>>;
@@ -153,9 +158,21 @@ TYPED_TEST(all_concurrent_queue_test, checks_for_non_empty_queue)
   ASSERT_FALSE(this->queue.try_pop(val));
 }
 
+TYPED_TEST(all_concurrent_queue_test, test_consumer_api)
+{
+  auto consumer = this->queue.create_consumer();
+  ASSERT_TRUE(this->queue.try_push(5));
+
+  typename TestFixture::value_type val;
+  ASSERT_TRUE(consumer.try_pop(val));
+  ASSERT_EQ(val, 5);
+  ASSERT_FALSE(this->queue.try_pop(val));
+}
+
 TYPED_TEST(bounded_concurrent_queue_test, try_push_to_full_queue_fails)
 {
-  ASSERT_EQ(this->queue.capacity(), 128);
+  // Moodycamel bounded MPMC queue reserves more than requested.
+  ASSERT_GE(this->queue.capacity(), 128);
   for (unsigned i = 0; i != this->queue.capacity(); ++i) {
     ASSERT_EQ(this->queue.size(), i);
     ASSERT_TRUE(this->queue.try_push(i));
@@ -163,9 +180,9 @@ TYPED_TEST(bounded_concurrent_queue_test, try_push_to_full_queue_fails)
   ASSERT_FALSE(this->queue.try_push(5));
   ASSERT_EQ(this->queue.size(), this->queue.capacity());
 
-  auto val = this->queue.try_pop();
-  ASSERT_TRUE(val.has_value());
-  ASSERT_EQ(*val, 0);
+  typename decltype(this->queue)::value_type val;
+  ASSERT_TRUE(this->queue.try_pop(val));
+  ASSERT_EQ(val, 0);
   ASSERT_EQ(this->queue.size(), this->queue.capacity() - 1);
 }
 

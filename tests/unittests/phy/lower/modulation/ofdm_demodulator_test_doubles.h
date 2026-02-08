@@ -1,6 +1,6 @@
 /*
  *
- * Copyright 2021-2025 Software Radio Systems Limited
+ * Copyright 2021-2026 Software Radio Systems Limited
  *
  * This file is part of srsRAN.
  *
@@ -44,6 +44,8 @@ public:
   {
     // Do nothing.
   }
+
+  void set_center_frequency(double center_frequency_Hz) override {}
 
   unsigned get_symbol_size(unsigned symbol_index) const override
   {

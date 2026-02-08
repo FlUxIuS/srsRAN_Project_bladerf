@@ -1,6 +1,6 @@
 /*
  *
- * Copyright 2021-2025 Software Radio Systems Limited
+ * Copyright 2021-2026 Software Radio Systems Limited
  *
  * This file is part of srsRAN.
  *
@@ -24,6 +24,7 @@
 #include "apps/helpers/f1u/f1u_cli11_schema.h"
 #include "apps/helpers/hal/hal_cli11_schema.h"
 #include "apps/helpers/logger/logger_appconfig_cli11_schema.h"
+#include "apps/helpers/tracing/tracer_appconfig_cli11_schema.h"
 #include "apps/services/app_resource_usage/app_resource_usage_config_cli11_schema.h"
 #include "apps/services/buffer_pool/buffer_pool_appconfig_cli11_schema.h"
 #include "apps/services/metrics/metrics_config_cli11_schema.h"
@@ -62,6 +63,9 @@ void srsran::configure_cli11_with_du_appconfig_schema(CLI::App& app, du_appconfi
   // Loggers section.
   configure_cli11_with_logger_appconfig_schema(app, du_cfg.log_cfg);
 
+  // Tracers section.
+  configure_cli11_with_tracer_appconfig_schema(app, du_cfg.trace_cfg);
+
   // Buffer pool section.
   configure_cli11_with_buffer_pool_appconfig_schema(app, du_cfg.buffer_pool_config);
 
@@ -77,25 +81,39 @@ void srsran::configure_cli11_with_du_appconfig_schema(CLI::App& app, du_appconfi
   configure_cli11_f1u_args(*f1u_subcmd, du_cfg.f1u_cfg);
 
   // Metrics section.
-  CLI::App* metrics_subcmd = app.add_subcommand("metrics", "Metrics configuration")->configurable();
+  CLI::App* metrics_subcmd = add_subcommand(app, "metrics", "Metrics configuration")->configurable();
   configure_cli11_metrics_args(*metrics_subcmd, du_cfg.metrics_cfg);
   app_services::configure_cli11_with_app_resource_usage_config_schema(app, du_cfg.metrics_cfg.rusage_config);
   app_services::configure_cli11_with_metrics_appconfig_schema(app, du_cfg.metrics_cfg.metrics_service_cfg);
 
+#ifdef DPDK_FOUND
   // HAL section.
   du_cfg.hal_config.emplace();
   configure_cli11_with_hal_appconfig_schema(app, *du_cfg.hal_config);
+#else
+  app.failure_message([](const CLI::App* application, const CLI::Error& e) -> std::string {
+    if (std::string(e.what()).find("INI was not able to parse hal.++") == std::string::npos) {
+      return CLI::FailureMessage::simple(application, e);
+    }
+
+    return "Invalid configuration detected, 'hal' section is present but the application was built without DPDK "
+           "support\n" +
+           CLI::FailureMessage::simple(application, e);
+  });
+#endif
 
   // Remote control section.
   configure_cli11_with_remote_control_appconfig_schema(app, du_cfg.remote_control_config);
 }
 
+#ifdef DPDK_FOUND
 static void manage_hal_optional(CLI::App& app, du_appconfig& du_cfg)
 {
   if (!is_hal_section_present(app)) {
     du_cfg.hal_config.reset();
   }
 }
+#endif
 
 static void configure_default_f1u(du_appconfig& du_cfg)
 {
@@ -108,6 +126,9 @@ static void configure_default_f1u(du_appconfig& du_cfg)
 
 void srsran::autoderive_du_parameters_after_parsing(CLI::App& app, du_appconfig& du_cfg)
 {
+#ifdef DPDK_FOUND
   manage_hal_optional(app, du_cfg);
+#endif
+
   configure_default_f1u(du_cfg);
 }

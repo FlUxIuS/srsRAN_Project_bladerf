@@ -1,6 +1,6 @@
 /*
  *
- * Copyright 2021-2025 Software Radio Systems Limited
+ * Copyright 2021-2026 Software Radio Systems Limited
  *
  * This file is part of srsRAN.
  *
@@ -46,6 +46,14 @@ public:
     metrics.num_sdu_bytes += num_sdu_bytes_;
   }
 
+  void add_lost_sdus(uint32_t num_sdus)
+  {
+    if (not enabled) {
+      return;
+    }
+    metrics.num_dropped_sdus += num_sdus;
+  }
+
   void add_pdus(uint32_t num_pdus_, size_t num_pdu_bytes_)
   {
     if (not enabled) {
@@ -70,7 +78,7 @@ public:
       return {};
     }
     pdcp_tx_metrics_container ret        = metrics.copy();
-    ret.sum_crypto_processing_latency_ns = sum_crypto_processing_latency_ns;
+    ret.sum_crypto_processing_latency_ns = sum_crypto_processing_latency_ns.load(std::memory_order_relaxed);
     return ret;
   }
 
@@ -121,7 +129,7 @@ public:
     metrics          = {};
     metrics.counter  = counter;
 
-    sum_crypto_processing_latency_ns = 0;
+    sum_crypto_processing_latency_ns.store(0, std::memory_order_relaxed);
   }
 
 private:

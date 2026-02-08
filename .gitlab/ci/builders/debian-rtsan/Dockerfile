@@ -26,6 +26,8 @@ RUN chmod +x /usr/local/bin/install_dependencies.sh /usr/local/bin/builder.sh /u
     python3 -m venv /usr/local/builder_tools && \
     /usr/local/builder_tools/bin/pip install "pandas<3" "psutil"
 
+ADD lib /opt/lib
+ADD rohc /opt/rohc
 ADD uhd /opt/uhd
 ADD dpdk /opt/dpdk
 

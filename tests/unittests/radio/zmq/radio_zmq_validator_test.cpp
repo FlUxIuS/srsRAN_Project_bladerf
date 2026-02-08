@@ -1,6 +1,6 @@
 /*
  *
- * Copyright 2021-2025 Software Radio Systems Limited
+ * Copyright 2021-2026 Software Radio Systems Limited
  *
  * This file is part of srsRAN.
  *
@@ -145,13 +145,13 @@ const std::vector<test_case_t> radio_zmq_validator_test_data = {
      "Streams must contain at least one channel.\n"},
     {[] {
        radio_configuration::radio config                                   = radio_base_config;
-       config.tx_streams.front().channels.front().freq.center_frequency_hz = 0.0;
+       config.tx_streams.front().channels.front().freq.center_frequency_Hz = 0.0;
        return config;
      },
      "The center frequency must be non-zero, NAN nor infinite.\n"},
     {[] {
        radio_configuration::radio config                               = radio_base_config;
-       config.tx_streams.front().channels.front().freq.lo_frequency_hz = 1.0;
+       config.tx_streams.front().channels.front().freq.lo_frequency_Hz = 1.0;
        return config;
      },
      "The custom LO frequency is not currently supported.\n"},
@@ -187,13 +187,13 @@ const std::vector<test_case_t> radio_zmq_validator_test_data = {
      "Streams must contain at least one channel.\n"},
     {[] {
        radio_configuration::radio config                                   = radio_base_config;
-       config.rx_streams.front().channels.front().freq.center_frequency_hz = 0.0;
+       config.rx_streams.front().channels.front().freq.center_frequency_Hz = 0.0;
        return config;
      },
      "The center frequency must be non-zero, NAN nor infinite.\n"},
     {[] {
        radio_configuration::radio config                               = radio_base_config;
-       config.rx_streams.front().channels.front().freq.lo_frequency_hz = 1.0;
+       config.rx_streams.front().channels.front().freq.lo_frequency_Hz = 1.0;
        return config;
      },
      "The custom LO frequency is not currently supported.\n"},
@@ -223,13 +223,13 @@ const std::vector<test_case_t> radio_zmq_validator_test_data = {
      "Stream arguments are not currently supported.\n"},
     {[] {
        radio_configuration::radio config = radio_base_config;
-       config.sampling_rate_hz           = 0.0;
+       config.sampling_rate_Hz           = 0.0;
        return config;
      },
      "The sampling rate must be non-zero, NAN nor infinite.\n"},
     {[] {
        radio_configuration::radio config = radio_base_config;
-       config.sampling_rate_hz           = -1.0;
+       config.sampling_rate_Hz           = -1.0;
        return config;
      },
      "The sampling rate must be greater than zero.\n"},
@@ -270,7 +270,7 @@ protected:
   }
 };
 
-class radio_notifier_spy : public radio_notification_handler
+class radio_notifier_spy : public radio_event_notifier
 {
 public:
   void on_radio_rt_event(const event_description& description) override {}

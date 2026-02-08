@@ -1,6 +1,6 @@
 /*
  *
- * Copyright 2021-2025 Software Radio Systems Limited
+ * Copyright 2021-2026 Software Radio Systems Limited
  *
  * This file is part of srsRAN.
  *
@@ -746,7 +746,7 @@ inline asn1::e1ap::t_reordering_e pdcp_t_reordering_to_asn1(pdcp_t_reordering t_
 /// \brief Converts type \c e1ap_pdcp_config to an E1AP ASN.1 type.
 /// \param pdcp_cfg pdcp config object.
 /// \return The E1AP ASN.1 object where the result of the conversion is stored.
-inline asn1::e1ap::pdcp_cfg_s pdcp_config_to_e1ap_asn1(e1ap_pdcp_config pdcp_cfg)
+inline asn1::e1ap::pdcp_cfg_s pdcp_config_to_e1ap_asn1(const e1ap_pdcp_config& pdcp_cfg)
 {
   asn1::e1ap::pdcp_cfg_s asn1_pdcp_cfg;
 
@@ -760,37 +760,33 @@ inline asn1::e1ap::pdcp_cfg_s pdcp_config_to_e1ap_asn1(e1ap_pdcp_config pdcp_cfg
   asn1_pdcp_cfg.rlc_mode = rlc_mode_to_asn1(pdcp_cfg.rlc_mod);
 
   // Fill ROHC params.
-  if (pdcp_cfg.rohc_params.has_value()) {
+  if (pdcp_cfg.rohc_config.has_value()) {
+    const auto& rohc_config           = *pdcp_cfg.rohc_config;
     asn1_pdcp_cfg.rohc_params_present = true;
-    if (pdcp_cfg.rohc_params.value().rohc.has_value()) {
-      asn1_pdcp_cfg.rohc_params.set_rohc();
-      auto& e1ap_rohc         = asn1_pdcp_cfg.rohc_params.rohc();
-      e1ap_rohc.max_c_id      = pdcp_cfg.rohc_params.value().rohc.value().max_cid;
-      e1ap_rohc.rohc_profiles = pdcp_cfg.rohc_params.value().rohc.value().rohc_profiles;
-      if (pdcp_cfg.rohc_params.value().rohc.value().continue_rohc.has_value()) {
-        e1ap_rohc.continue_rohc_present = true;
-        if (pdcp_cfg.rohc_params.value().rohc.value().continue_rohc.value()) {
-          e1ap_rohc.continue_rohc = asn1::e1ap::rohc_s::continue_rohc_opts::options::true_value;
-        } else {
-          e1ap_rohc.continue_rohc = asn1::e1ap::rohc_s::continue_rohc_opts::options::nulltype;
+    switch (rohc_config.rohc_type) {
+      case e1ap_rohc_type::rohc: {
+        asn1_pdcp_cfg.rohc_params.set_rohc();
+        auto& e1ap_rohc         = asn1_pdcp_cfg.rohc_params.rohc();
+        e1ap_rohc.max_c_id      = rohc_config.rohc_params.max_cid;
+        e1ap_rohc.rohc_profiles = rohc_config.rohc_params.rohc_profiles;
+        if (rohc_config.rohc_params.continue_rohc) {
+          e1ap_rohc.continue_rohc_present = true;
+          e1ap_rohc.continue_rohc         = asn1::e1ap::rohc_s::continue_rohc_opts::options::true_value;
         }
-      }
-    } else if (pdcp_cfg.rohc_params.value().ul_only_rohc.has_value()) {
-      asn1_pdcp_cfg.rohc_params.set_ul_only_rohc();
-      auto& e1ap_rohc         = asn1_pdcp_cfg.rohc_params.ul_only_rohc();
-      e1ap_rohc.max_c_id      = pdcp_cfg.rohc_params.value().ul_only_rohc.value().max_cid;
-      e1ap_rohc.rohc_profiles = pdcp_cfg.rohc_params.value().ul_only_rohc.value().rohc_profiles;
-      if (pdcp_cfg.rohc_params.value().ul_only_rohc.value().continue_rohc.has_value()) {
-        e1ap_rohc.continue_rohc_present = true;
-        if (pdcp_cfg.rohc_params.value().ul_only_rohc.value().continue_rohc.value()) {
-          e1ap_rohc.continue_rohc = asn1::e1ap::ul_only_rohc_s::continue_rohc_opts::options::true_value;
-        } else {
-          e1ap_rohc.continue_rohc = asn1::e1ap::ul_only_rohc_s::continue_rohc_opts::options::nulltype;
+      } break;
+      case e1ap_rohc_type::uplink_only_rohc: {
+        asn1_pdcp_cfg.rohc_params.set_ul_only_rohc();
+        auto& e1ap_rohc         = asn1_pdcp_cfg.rohc_params.ul_only_rohc();
+        e1ap_rohc.max_c_id      = rohc_config.rohc_params.max_cid;
+        e1ap_rohc.rohc_profiles = rohc_config.rohc_params.rohc_profiles;
+        if (rohc_config.rohc_params.continue_rohc) {
+          e1ap_rohc.continue_rohc_present = true;
+          e1ap_rohc.continue_rohc         = asn1::e1ap::ul_only_rohc_s::continue_rohc_opts::options::true_value;
         }
-      }
-    } else {
-      asn1_pdcp_cfg.rohc_params_present = false;
+      } break;
     }
+  } else {
+    asn1_pdcp_cfg.rohc_params_present = false;
   }
 
   // Fill t reordering timer.
@@ -864,7 +860,7 @@ inline asn1::e1ap::pdcp_cfg_s pdcp_config_to_e1ap_asn1(e1ap_pdcp_config pdcp_cfg
 /// \brief Converts E1AP ASN.1 type to an \c e1ap_pdcp_config type.
 /// \param asn1_pdcp_cfg E1AP ASN.1 object.
 /// \return The pdcp config object where the result of the conversion is stored.
-inline e1ap_pdcp_config e1ap_asn1_to_pdcp_config(asn1::e1ap::pdcp_cfg_s asn1_pdcp_cfg)
+inline e1ap_pdcp_config e1ap_asn1_to_pdcp_config(const asn1::e1ap::pdcp_cfg_s& asn1_pdcp_cfg)
 {
   e1ap_pdcp_config pdcp_cfg;
 
@@ -879,42 +875,39 @@ inline e1ap_pdcp_config e1ap_asn1_to_pdcp_config(asn1::e1ap::pdcp_cfg_s asn1_pdc
 
   // Fill ROHC params.
   if (asn1_pdcp_cfg.rohc_params_present) {
-    if (asn1_pdcp_cfg.rohc_params.type().value == asn1::e1ap::rohc_params_c::types_opts::rohc) {
-      e1ap_rohc_params rohc_params = {};
-      e1ap_rohc        rohc        = {};
-
-      rohc.max_cid       = asn1_pdcp_cfg.rohc_params.rohc().max_c_id;
-      rohc.rohc_profiles = asn1_pdcp_cfg.rohc_params.rohc().rohc_profiles;
-      if (asn1_pdcp_cfg.rohc_params.rohc().continue_rohc_present) {
-        if (asn1_pdcp_cfg.rohc_params.rohc().continue_rohc ==
-            asn1::e1ap::rohc_s::continue_rohc_opts::options::true_value) {
-          rohc.continue_rohc = true;
-        } else {
-          rohc.continue_rohc = false;
+    e1ap_rohc_config rohc_config = {};
+    switch (asn1_pdcp_cfg.rohc_params.type().value) {
+      case asn1::e1ap::rohc_params_c::types_opts::rohc:
+        rohc_config.rohc_type                 = e1ap_rohc_type::rohc;
+        rohc_config.rohc_params.max_cid       = asn1_pdcp_cfg.rohc_params.rohc().max_c_id;
+        rohc_config.rohc_params.rohc_profiles = asn1_pdcp_cfg.rohc_params.rohc().rohc_profiles;
+        if (asn1_pdcp_cfg.rohc_params.rohc().continue_rohc_present) {
+          if (asn1_pdcp_cfg.rohc_params.rohc().continue_rohc ==
+              asn1::e1ap::rohc_s::continue_rohc_opts::options::true_value) {
+            rohc_config.rohc_params.continue_rohc = true;
+          } else {
+            rohc_config.rohc_params.continue_rohc = false;
+          }
         }
-      }
+        break;
+      case asn1::e1ap::rohc_params_c::types_opts::ul_only_rohc:
+        rohc_config.rohc_type                 = e1ap_rohc_type::uplink_only_rohc;
+        rohc_config.rohc_params.max_cid       = asn1_pdcp_cfg.rohc_params.ul_only_rohc().max_c_id;
+        rohc_config.rohc_params.rohc_profiles = asn1_pdcp_cfg.rohc_params.ul_only_rohc().rohc_profiles;
 
-      rohc_params.rohc     = rohc;
-      pdcp_cfg.rohc_params = rohc_params;
-    } else if (asn1_pdcp_cfg.rohc_params.type().value == asn1::e1ap::rohc_params_c::types_opts::ul_only_rohc) {
-      e1ap_rohc_params rohc_params  = {};
-      e1ap_rohc        ul_only_rohc = {};
-
-      ul_only_rohc.max_cid       = asn1_pdcp_cfg.rohc_params.ul_only_rohc().max_c_id;
-      ul_only_rohc.rohc_profiles = asn1_pdcp_cfg.rohc_params.ul_only_rohc().rohc_profiles;
-
-      if (asn1_pdcp_cfg.rohc_params.ul_only_rohc().continue_rohc_present) {
-        if (asn1_pdcp_cfg.rohc_params.ul_only_rohc().continue_rohc ==
-            asn1::e1ap::ul_only_rohc_s::continue_rohc_opts::options::true_value) {
-          ul_only_rohc.continue_rohc = true;
-        } else {
-          ul_only_rohc.continue_rohc = false;
+        if (asn1_pdcp_cfg.rohc_params.ul_only_rohc().continue_rohc_present) {
+          if (asn1_pdcp_cfg.rohc_params.ul_only_rohc().continue_rohc ==
+              asn1::e1ap::ul_only_rohc_s::continue_rohc_opts::options::true_value) {
+            rohc_config.rohc_params.continue_rohc = true;
+          } else {
+            rohc_config.rohc_params.continue_rohc = false;
+          }
         }
-      }
-
-      rohc_params.ul_only_rohc = ul_only_rohc;
-      pdcp_cfg.rohc_params     = rohc_params;
+      default:
+        report_fatal_error("Cannot convert E1AP ASN.1 ROHC type {} to common type",
+                           fmt::underlying(asn1_pdcp_cfg.rohc_params.type().value));
     }
+    pdcp_cfg.rohc_config = rohc_config;
   }
 
   // Fill t reordering timer.
@@ -1198,9 +1191,9 @@ inline void e1ap_asn1_to_flow_map_info(slotted_id_vector<qos_flow_id_t, e1ap_qos
     }
 
     // Fill paging policy indication.
-    if (asn1_flow_map_item.qos_flow_level_qos_params.paging_policy_ind_present) {
+    if (asn1_flow_map_item.qos_flow_level_qos_params.paging_policy_idx_present) {
       flow_map_item.qos_flow_level_qos_params.paging_policy_ind =
-          asn1_flow_map_item.qos_flow_level_qos_params.paging_policy_ind;
+          asn1_flow_map_item.qos_flow_level_qos_params.paging_policy_idx;
     }
 
     // Fill reflective QoS indication.
@@ -1459,6 +1452,33 @@ inline void asn1_to_security_indication(security_indication_t& security_ind, con
     default:
       srslog::fetch_basic_logger("E1AP").error("Cannot convert security indication to E1AP type");
   }
+}
+
+/// \brief Converts ASN.1 PDU session type to \c pdu_session_type_t.
+/// \param[out] pdu_session_type The common type PDU session type.
+/// \param[in] ans1_pdu_session_type The ASN.1 PDU session type.
+/// \return True if the conversion was successful, false otherwise.
+inline bool asn1_to_pdu_session_type(pdu_session_type_t&                   pdu_session_type,
+                                     const asn1::e1ap::pdu_session_type_e& ans1_pdu_session_type)
+{
+  switch (ans1_pdu_session_type) {
+    case asn1::e1ap::pdu_session_type_e::pdu_session_type_opts::ipv4:
+      pdu_session_type = pdu_session_type_t::ipv4;
+      break;
+    case asn1::e1ap::pdu_session_type_e::pdu_session_type_opts::ipv6:
+      pdu_session_type = pdu_session_type_t::ipv6;
+      break;
+    case asn1::e1ap::pdu_session_type_e::pdu_session_type_opts::ipv4v6:
+      pdu_session_type = pdu_session_type_t::ipv4v6;
+      break;
+    case asn1::e1ap::pdu_session_type_e::pdu_session_type_opts::ethernet:
+      pdu_session_type = pdu_session_type_t::ethernet;
+      break;
+    default:
+      srslog::fetch_basic_logger("E1AP").warning("Cannot convert ASN.1 PDU session type to common type");
+      return false;
+  }
+  return true;
 }
 
 } // namespace srsran

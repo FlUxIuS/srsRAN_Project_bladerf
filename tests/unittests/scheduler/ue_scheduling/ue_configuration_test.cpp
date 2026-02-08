@@ -1,6 +1,6 @@
 /*
  *
- * Copyright 2021-2025 Software Radio Systems Limited
+ * Copyright 2021-2026 Software Radio Systems Limited
  *
  * This file is part of srsRAN.
  *
@@ -20,7 +20,7 @@
  *
  */
 
-#include "lib/scheduler/ue_context/ue.h"
+#include "lib/scheduler/ue_context/ue_repository.h"
 #include "tests/test_doubles/scheduler/scheduler_config_helper.h"
 #include "tests/unittests/scheduler/test_utils/config_generators.h"
 #include "tests/unittests/scheduler/test_utils/dummy_test_components.h"
@@ -37,9 +37,21 @@ protected:
   sched_cell_configuration_request_message msg = sched_config_helper::make_default_sched_cell_configuration_request();
   sched_ue_creation_request_message ue_create_msg = sched_config_helper::create_default_sched_ue_creation_request();
 
-  cell_common_configuration_list cell_cfg_db;
-  du_cell_group_config_pool      cfg_pool;
+  cell_common_configuration_list                 cell_cfg_db;
+  du_cell_group_config_pool                      cfg_pool;
+  std::vector<std::unique_ptr<ue_configuration>> ue_cfg_pool;
   cell_harq_manager cell_harqs{1, MAX_NOF_HARQS, std::make_unique<scheduler_harq_timeout_dummy_notifier>()};
+  ue_repository     ue_db;
+
+  ue& add_ue(const sched_ue_creation_request_message& ue_req)
+  {
+    ue_cfg_pool.push_back(
+        std::make_unique<ue_configuration>(ue_req.ue_index, ue_req.crnti, cell_cfg_db, cfg_pool.add_ue(ue_req)));
+    std::unique_ptr<ue> u =
+        std::make_unique<ue>(ue_creation_command{*ue_cfg_pool.back(), ue_req.starts_in_fallback, cell_harqs});
+    ue_db.add_ue(std::move(u), ue_cfg_pool.back()->logical_channels());
+    return ue_db[ue_req.ue_index];
+  }
 };
 
 TEST_F(ue_configuration_test, configuration_valid_on_creation)
@@ -49,23 +61,23 @@ TEST_F(ue_configuration_test, configuration_valid_on_creation)
   ue_cell_configuration ue_cfg{to_rnti(0x4601), cell_cfg, cfg_pool.add_ue(ue_create_msg).cells[to_du_cell_index(0)]};
 
   // Test Common Config.
-  TESTASSERT(ue_cfg.find_bwp(to_bwp_id(0)) != nullptr);
-  TESTASSERT(ue_cfg.bwp(to_bwp_id(0)).dl_common->value().generic_params ==
-             cell_cfg.dl_cfg_common.init_dl_bwp.generic_params);
-  TESTASSERT(ue_cfg.coreset(to_coreset_id(0)).id == cell_cfg.dl_cfg_common.init_dl_bwp.pdcch_common.coreset0->id);
-  TESTASSERT_EQ(0, fmt::underlying(ue_cfg.search_space(to_search_space_id(0)).cfg->get_id()));
-  TESTASSERT(*ue_cfg.search_space(to_search_space_id(0)).cfg ==
-             cell_cfg.dl_cfg_common.init_dl_bwp.pdcch_common.search_spaces[0]);
-  TESTASSERT_EQ(1, fmt::underlying(ue_cfg.search_space(to_search_space_id(1)).cfg->get_id()));
-  TESTASSERT(*ue_cfg.search_space(to_search_space_id(1)).cfg ==
-             cell_cfg.dl_cfg_common.init_dl_bwp.pdcch_common.search_spaces[1]);
+  ASSERT_TRUE(ue_cfg.find_bwp(to_bwp_id(0)) != nullptr);
+  ASSERT_TRUE(ue_cfg.bwp(to_bwp_id(0)).dl_common->value().generic_params ==
+              cell_cfg.dl_cfg_common.init_dl_bwp.generic_params);
+  ASSERT_TRUE(ue_cfg.coreset(to_coreset_id(0)).id == cell_cfg.dl_cfg_common.init_dl_bwp.pdcch_common.coreset0->id);
+  ASSERT_EQ(0, fmt::underlying(ue_cfg.search_space(to_search_space_id(0)).cfg->get_id()));
+  ASSERT_TRUE(*ue_cfg.search_space(to_search_space_id(0)).cfg ==
+              cell_cfg.dl_cfg_common.init_dl_bwp.pdcch_common.search_spaces[0]);
+  ASSERT_EQ(1, fmt::underlying(ue_cfg.search_space(to_search_space_id(1)).cfg->get_id()));
+  ASSERT_TRUE(*ue_cfg.search_space(to_search_space_id(1)).cfg ==
+              cell_cfg.dl_cfg_common.init_dl_bwp.pdcch_common.search_spaces[1]);
 
   // Test Dedicated Config.
-  TESTASSERT(ue_cfg.find_coreset(to_coreset_id(2)) == nullptr);
-  TESTASSERT_EQ(2, fmt::underlying(ue_cfg.search_space(to_search_space_id(2)).cfg->get_id()));
-  TESTASSERT(*ue_cfg.search_space(to_search_space_id(2)).cfg ==
-             (*ue_create_msg.cfg.cells)[0].serv_cell_cfg.init_dl_bwp.pdcch_cfg->search_spaces[0]);
-  TESTASSERT(ue_cfg.find_search_space(to_search_space_id(3)) == nullptr);
+  ASSERT_TRUE(ue_cfg.find_coreset(to_coreset_id(2)) == nullptr);
+  ASSERT_EQ(2, fmt::underlying(ue_cfg.search_space(to_search_space_id(2)).cfg->get_id()));
+  ASSERT_TRUE(*ue_cfg.search_space(to_search_space_id(2)).cfg ==
+              (*ue_create_msg.cfg.cells)[0].serv_cell_cfg.init_dl_bwp.pdcch_cfg->search_spaces[0]);
+  ASSERT_TRUE(ue_cfg.find_search_space(to_search_space_id(3)) == nullptr);
 }
 
 TEST_F(ue_configuration_test, configuration_valid_on_reconfiguration)
@@ -86,18 +98,18 @@ TEST_F(ue_configuration_test, configuration_valid_on_reconfiguration)
   ue_cell_reconf.serv_cell_cfg.init_dl_bwp.pdcch_cfg->coresets.back().id = to_coreset_id(2);
   ue_cfg.reconfigure(cfg_pool.reconf_ue(recfg_req).cells[to_du_cell_index(0)]);
 
-  TESTASSERT(ue_cfg.find_coreset(to_coreset_id(2)) != nullptr);
-  TESTASSERT_EQ(2, fmt::underlying(ue_cfg.coreset(to_coreset_id(2)).id));
-  TESTASSERT(ue_cfg.coreset(to_coreset_id(2)) == ue_cell_reconf.serv_cell_cfg.init_dl_bwp.pdcch_cfg->coresets.back());
+  ASSERT_TRUE(ue_cfg.find_coreset(to_coreset_id(2)) != nullptr);
+  ASSERT_EQ(2, fmt::underlying(ue_cfg.coreset(to_coreset_id(2)).id));
+  ASSERT_TRUE(ue_cfg.coreset(to_coreset_id(2)) == ue_cell_reconf.serv_cell_cfg.init_dl_bwp.pdcch_cfg->coresets.back());
 }
 
 TEST_F(ue_configuration_test, when_reconfiguration_is_received_then_ue_updates_logical_channel_states)
 {
   // Test Preamble.
   cell_cfg_db.emplace(to_du_cell_index(0), std::make_unique<cell_configuration>(sched_cfg, msg));
+  ue_db.add_cell(to_du_cell_index(0));
   cfg_pool.add_cell(msg);
-  ue_configuration ue_ded_cfg{ue_create_msg.ue_index, ue_create_msg.crnti, cell_cfg_db, cfg_pool.add_ue(ue_create_msg)};
-  ue               u{ue_creation_command{ue_ded_cfg, ue_create_msg.starts_in_fallback, cell_harqs}};
+  auto& u = add_ue(ue_create_msg);
 
   // Pass Reconfiguration to UE with an new Logical Channel.
   sched_ue_reconfiguration_message recfg{};
@@ -105,22 +117,23 @@ TEST_F(ue_configuration_test, when_reconfiguration_is_received_then_ue_updates_l
   recfg.crnti    = ue_create_msg.crnti;
   recfg.cfg      = ue_create_msg.cfg;
   recfg.cfg.lc_config_list->push_back(config_helpers::create_default_logical_channel_config(uint_to_lcid(4)));
-  ue_configuration ue_ded_cfg2{ue_ded_cfg};
+  ue_configuration ue_ded_cfg2{*u.ue_cfg_dedicated()};
   ue_ded_cfg2.update(cell_cfg_db, cfg_pool.reconf_ue(recfg));
-  u.handle_reconfiguration_request(ue_reconf_command{ue_ded_cfg2});
+  u.handle_reconfiguration_request(ue_reconf_command{ue_ded_cfg2}, false);
 
   // Confirm that the UE is in fallback.
   ASSERT_TRUE(u.get_pcell().is_in_fallback_mode());
-  ASSERT_TRUE(u.is_reconfig_ongoing());
+  ASSERT_TRUE(u.get_pcell().get_pcell_state().reconf_ongoing);
+  ASSERT_FALSE(u.get_pcell().get_pcell_state().reestablished);
 
   // While in fallback, DL buffer status that are not for SRB0/SRB1, do not get represented in pending bytes.
-  ASSERT_FALSE(u.has_pending_dl_newtx_bytes());
+  ASSERT_FALSE(u.logical_channels().has_dl_pending_bytes());
   for (const auto& lc : *recfg.cfg.lc_config_list) {
     u.handle_dl_buffer_state_indication(lc.lcid, 10);
     if (lc.lcid <= LCID_SRB1) {
-      ASSERT_TRUE(u.has_pending_dl_newtx_bytes());
+      ASSERT_TRUE(u.logical_channels().has_dl_pending_bytes());
     } else {
-      ASSERT_FALSE(u.has_pending_dl_newtx_bytes());
+      ASSERT_FALSE(u.logical_channels().has_dl_pending_bytes());
     }
     u.handle_dl_buffer_state_indication(lc.lcid, 0);
   }
@@ -135,14 +148,14 @@ TEST_F(ue_configuration_test, when_reconfiguration_is_received_then_ue_updates_l
       continue;
     }
     u.handle_dl_buffer_state_indication(lc.lcid, 10);
-    ASSERT_TRUE(u.has_pending_dl_newtx_bytes());
+    ASSERT_TRUE(u.logical_channels().has_dl_pending_bytes());
     u.handle_dl_buffer_state_indication(lc.lcid, 0);
-    ASSERT_FALSE(u.has_pending_dl_newtx_bytes());
+    ASSERT_FALSE(u.logical_channels().has_dl_pending_bytes());
   }
 
   // Verify that inactive logical channels do not affect pending bytes.
   u.handle_dl_buffer_state_indication(uint_to_lcid(6), 10);
-  ASSERT_FALSE(u.pending_dl_newtx_bytes());
+  ASSERT_FALSE(u.logical_channels().has_dl_pending_bytes());
 }
 
 TEST_F(ue_configuration_test, search_spaces_pdcch_candidate_lists_does_not_surpass_limit)

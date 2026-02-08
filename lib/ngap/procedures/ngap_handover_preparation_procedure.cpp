@@ -1,6 +1,6 @@
 /*
  *
- * Copyright 2021-2025 Software Radio Systems Limited
+ * Copyright 2021-2026 Software Radio Systems Limited
  *
  * This file is part of srsRAN.
  *
@@ -35,11 +35,11 @@ srsran::srs_cu_cp::start_ngap_handover_preparation(const ngap_handover_preparati
                                                    ngap_message_notifier&                   amf_notifier,
                                                    ngap_rrc_ue_notifier&                    rrc_ue_notifier,
                                                    ngap_cu_cp_notifier&                     cu_cp_notifier,
-                                                   ngap_transaction_manager&                ev_mng,
+                                                   ngap_ue_transaction_manager&             ev_mng,
                                                    timer_factory                            timers,
                                                    ngap_ue_logger&                          logger)
 {
-  logger.log_error("NG Handover failed. Cause: NG handover not supported.");
+  logger.log_info("NG Handover failed. Cause: NG handover not supported.");
   auto err_function = [](coro_context<async_task<ngap_handover_preparation_response>>& ctx) {
     CORO_BEGIN(ctx);
     CORO_RETURN(ngap_handover_preparation_response{false});

@@ -1,6 +1,6 @@
 /*
  *
- * Copyright 2021-2025 Software Radio Systems Limited
+ * Copyright 2021-2026 Software Radio Systems Limited
  *
  * This file is part of srsRAN.
  *
@@ -36,8 +36,10 @@ cell_configuration::cell_configuration(const scheduler_expert_config&           
   cell_group_index(msg.cell_group_index),
   pci(msg.pci),
   scs_common(msg.scs_common),
-  nof_dl_prbs(get_max_Nprb(msg.dl_carrier.carrier_bw_mhz, scs_common, frequency_range::FR1)),
-  nof_ul_prbs(get_max_Nprb(msg.ul_carrier.carrier_bw_mhz, scs_common, frequency_range::FR1)),
+  nof_dl_prbs(
+      get_max_Nprb(msg.dl_carrier.carrier_bw_mhz, scs_common, band_helper::get_freq_range(msg.dl_carrier.band))),
+  nof_ul_prbs(
+      get_max_Nprb(msg.ul_carrier.carrier_bw_mhz, scs_common, band_helper::get_freq_range(msg.dl_carrier.band))),
   nof_slots_per_frame(get_nof_slots_per_subframe(msg.dl_cfg_common.init_dl_bwp.generic_params.scs) *
                       NOF_SUBFRAMES_PER_FRAME),
   dl_cfg_common(msg.dl_cfg_common),
@@ -49,7 +51,7 @@ cell_configuration::cell_configuration(const scheduler_expert_config&           
   ul_carrier(msg.ul_carrier),
   coreset0(msg.coreset0),
   searchspace0(msg.searchspace0),
-  pucch_guardbands(msg.pucch_guardbands),
+  ded_pucch_resources(msg.ded_pucch_resources),
   zp_csi_rs_list(msg.zp_csi_rs_list),
   nzp_csi_rs_list(msg.nzp_csi_rs_res_list),
   dl_data_to_ul_ack(msg.dl_data_to_ul_ack),
@@ -60,7 +62,9 @@ cell_configuration::cell_configuration(const scheduler_expert_config&           
   paired_spectrum(band_helper::is_paired_spectrum(msg.dl_carrier.band)),
   band(msg.dl_carrier.band),
   L_max(ssb_get_L_max(msg.ssb_config.scs, msg.dl_carrier.arfcn_f_ref, msg.dl_carrier.band)),
-  ntn_cs_koffset(msg.ntn_cs_koffset)
+  ntn_cs_koffset(msg.ntn_cs_koffset),
+  dl_harq_mode_b(msg.dl_harq_mode_b),
+  ul_harq_mode_b(msg.ul_harq_mode_b)
 {
   if (tdd_cfg_common.has_value()) {
     // Cache list of DL and UL slots in case of TDD

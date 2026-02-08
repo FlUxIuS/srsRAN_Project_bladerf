@@ -1,5 +1,5 @@
 #
-# Copyright 2021-2025 Software Radio Systems Limited
+# Copyright 2021-2026 Software Radio Systems Limited
 #
 # This file is part of srsRAN
 #
@@ -21,9 +21,9 @@
 ########################################################################
 # Prevent in-tree builds
 ########################################################################
-if(${CMAKE_SOURCE_DIR} STREQUAL ${CMAKE_BINARY_DIR})
+if (${CMAKE_SOURCE_DIR} STREQUAL ${CMAKE_BINARY_DIR})
     message(FATAL_ERROR "Prevented in-tree build. This is bad practice.")
-endif(${CMAKE_SOURCE_DIR} STREQUAL ${CMAKE_BINARY_DIR})
+endif (${CMAKE_SOURCE_DIR} STREQUAL ${CMAKE_BINARY_DIR})
 
 ########################################################################
 # Project setup
@@ -68,29 +68,39 @@ configure_file(
 # Options
 ########################################################################
 
-option(STOP_ON_WARNING       "Interrupt application on warning"           OFF)
-option(ENABLE_WERROR         "Stop compilation on errors"                 ON)
-option(ENABLE_TSAN           "Enable clang thread sanitizer"              OFF)
-option(ENABLE_ASAN           "Enable clang address sanitizer"             OFF)
-option(ENABLE_UBSAN          "Enable clang undefined behaviour sanitizer" OFF)
-option(ENABLE_UBSAN_MIN      "Enable clang sanitizer minimal runtime"     OFF)
-option(ENABLE_RTSAN          "Enable clang real-time sanitizer"           OFF)
-option(ENABLE_GCOV           "Enable code coverage"                       OFF)
-option(ENABLE_BACKWARD       "Enable backward"                            ON)
-option(ENABLE_UHD            "Enable UHD"                                 ON)
-option(ENABLE_ZEROMQ         "Enable ZeroMQ"                              OFF)
-option(ENABLE_FFTW           "Enable FFTW"                                ON)
-option(ENABLE_MKL            "Enable Intel MKL"                           ON)
-option(ENABLE_ARMPL          "Enable ARM performance library"             ON)
-option(ENABLE_DPDK           "Enable DPDK"                                OFF)
-option(ENABLE_LIBNUMA        "Enable LibNUMA"                             OFF)
-option(ENABLE_EXPORT         "Enable PIC and export libraries"            OFF)
-option(ENABLE_TRX_DRIVER     "Enable Amarisoft TRX driver library"        OFF)
-option(ENABLE_PLUGINS        "Compile plugins in the plugin folder"       ON)
-option(BUILD_TESTS           "Compile tests"                              ON)
-option(ENABLE_GPROF          "Enable gprof"                               OFF)
+option(STOP_ON_WARNING       "Interrupt application on warning"             OFF)
+option(ENABLE_WERROR         "Stop compilation on errors"                   ON)
+option(ENABLE_TSAN           "Enable clang thread sanitizer"                OFF)
+option(ENABLE_ASAN           "Enable clang address sanitizer"               OFF)
+option(ENABLE_UBSAN          "Enable clang undefined behaviour sanitizer"   OFF)
+option(ENABLE_UBSAN_MIN      "Enable clang sanitizer minimal runtime"       OFF)
+option(ENABLE_RTSAN          "Enable clang real-time sanitizer"             OFF)
+option(ENABLE_GCOV           "Enable code coverage"                         OFF)
+option(ENABLE_BACKWARD       "Enable backward"                              ON)
+option(ENABLE_UHD            "Enable UHD"                                   ON)
+option(ENABLE_ZEROMQ         "Enable ZeroMQ"                                ON)
+option(ENABLE_FFTW           "Enable FFTW"                                  ON)
+option(ENABLE_MKL            "Enable Intel MKL"                             ON)
+option(ENABLE_ARMPL          "Enable ARM performance library"               ON)
+option(ENABLE_DPDK           "Enable DPDK"                                  OFF)
+option(ENABLE_LIBNUMA        "Enable LibNUMA"                               OFF)
+option(ENABLE_EXPORT         "Enable PIC and export libraries"              OFF)
+option(ENABLE_TRX_DRIVER     "Enable Amarisoft TRX driver library"          OFF)
+option(ENABLE_PLUGINS        "Compile plugins in the plugin folder"         ON)
+option(BUILD_TESTING         "Compile tests"                                OFF)
+option(ENABLE_GPROF          "Enable gprof"                                 OFF)
+option(FORCE_DEBUG_INFO      "Add debug information to Release build"       OFF)
+option(ENABLE_SRSRAN_TRACY   "Enable using the tracy profiler if available" OFF)
+if (BUILD_TESTING)
 option(USE_PHY_TESTVECTORS   "Enable testvector PHY tests"                OFF)
-option(FORCE_DEBUG_INFO      "Add debug information to Release build"     OFF)
+    if (${CMAKE_BUILD_TYPE} STREQUAL "Debug")
+        option(TEST_GDB_PRINTERS  "Enable tests for GDB pretty printers"  OFF)
+    endif(${CMAKE_BUILD_TYPE} STREQUAL "Debug")
+endif(BUILD_TESTING)
+
+# Set linker options and default value.
+set(LINKER "default" CACHE STRING "Which linker to use")
+set_property(CACHE LINKER PROPERTY STRINGS default bfd lld mold)
 
 # Set assertion level options and default value.
 set(ASSERT_LEVEL "AUTO" CACHE STRING "Assertion paranoia level")
@@ -104,10 +114,6 @@ if (ENABLE_WERROR)
     # Disable gcc's maybe uninitialized analysis as it raises false positives
     if (CMAKE_COMPILER_IS_GNUCXX)
         include(CheckCXXCompilerFlag)
-        check_cxx_compiler_flag("-Wmaybe-uninitialized" HAS_MAYBE_UNINITIALIZED)
-        if (HAS_MAYBE_UNINITIALIZED)
-            set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-error=maybe-uninitialized")
-        endif()
         check_cxx_compiler_flag("-Wstringop-overflow" HAS_STRINGOP_OVERFLOW)
         if (HAS_STRINGOP_OVERFLOW)
             set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-error=stringop-overflow")
@@ -192,6 +198,9 @@ ADD_CXX_COMPILER_FLAG_IF_AVAILABLE(-Wextra-semi HAVE_EXTRA_SEMI)
 # Disable RTTI
 ADD_CXX_COMPILER_FLAG_IF_AVAILABLE(-fno-rtti HAVE_NO_RTTI)
 
+# Disable maybe-uninitialized warnings as it mainly raises false alarms
+ADD_CXX_COMPILER_FLAG_IF_AVAILABLE(-Wno-maybe-uninitialized HAVE_NO_MAYBE_UNINITIALIZED)
+
 # Set compiler flags for different build types.
 set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -ggdb -O0 -DDEBUG_MODE -DBUILD_TYPE_DEBUG")
 set(CMAKE_CXX_FLAGS_RELWITHDEBINFO "${CMAKE_CXX_FLAGS_RELWITHDEBINFO} -ggdb -DBUILD_TYPE_RELWITHDEBINFO")
@@ -232,9 +241,13 @@ if (ENABLE_UBSAN_MIN)
 endif ()
 
 if (ENABLE_RTSAN)
-    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -fsanitize=realtime")
-    ADD_CXX_COMPILER_FLAG_IF_AVAILABLE("-fsanitize=realtime" HAVE_RPATH_FORCE)
-    set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -fsanitize=realtime")
+    include(CheckCXXCompilerFlag)
+    check_cxx_compiler_flag("-fsanitize=realtime" HAVE_RTSAN)
+    if (HAVE_RTSAN)
+        set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -fsanitize=realtime")
+        set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fsanitize=realtime")
+        set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -fsanitize=realtime")
+    endif ()
 endif ()
 
 if (FORCE_DEBUG_INFO)
@@ -245,6 +258,25 @@ if (ENABLE_GCOV)
     set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -fprofile-arcs -ftest-coverage")
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fprofile-arcs -ftest-coverage")
 endif (ENABLE_GCOV)
+
+if(ENABLE_SRSRAN_TRACY)
+   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DTRACY_ENABLE")
+endif()
+
+if(NOT LINKER STREQUAL "default")
+    if (LINKER STREQUAL "bfd")
+        add_link_options(-fuse-ld=bfd)
+        message(STATUS "Linker set to BFD")
+    elseif (LINKER STREQUAL "lld")
+        add_link_options(-fuse-ld=lld)
+        message(STATUS "Linker set to LLD")
+    elseif (LINKER STREQUAL "mold")
+        add_link_options(-fuse-ld=mold)
+        message(STATUS "Linker set to Mold")
+    else ()
+        message(FATAL_ERROR "Unsupported linker ${LINKER} for compiler ${CMAKE_CXX_COMPILER_ID}")
+    endif ()
+endif ()
 
 if(NOT ASSERT_LEVEL STREQUAL "MINIMAL")
     # asserts are enabled.
@@ -262,6 +294,23 @@ if(NOT EXIT_TIMEOUT STREQUAL "AUTO")
     message(STATUS "Manually set exit timeout. timeout=${EXIT_TIMEOUT}s")
     add_compile_definitions(TERM_TIMEOUT_S=${EXIT_TIMEOUT})
 endif()
+
+########################################################################
+# Create SBOM project
+########################################################################
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/external/cmake-sbom")
+include(sbom)
+include(copyright)
+include(GNUInstallDirs)
+
+sbom_generate(
+    OUTPUT       "${CMAKE_INSTALL_PREFIX}/share/srsran.spdx"
+    PROJECT      "srsRAN 5G CU DU"
+    SUPPLIER     "Software Radio Systems Ltd"
+    SUPPLIER_URL "https://srs.io"
+    DOWNLOAD_URL "https://github.com/srsran/srsRAN_Project.git"
+    LICENSE      "LicenseRef-srsRAN"
+)
 
 ########################################################################
 # Find dependencies
@@ -283,11 +332,48 @@ if (ENABLE_BACKWARD)
             message(STATUS "Backward-cpp found, but external libraries are missing.")
         endif()
     endif()
+    if (LIBDW_FOUND)
+        sbom_add(
+            PACKAGE            "libdw"
+            DOWNLOAD_LOCATION  "https://sourceware.org/elfutils/"
+            SUPPLIER           "elfutils project"
+            LICENSE            "GPL-2.0-or-later"
+            VERSION            ${LIBDW_VERSION}
+        )
+	elseif(LIBBFD_FOUND)
+        sbom_add(
+            PACKAGE            "libbfd"
+            DOWNLOAD_LOCATION  "https://sourceware.org/elfutils/"
+            SUPPLIER           "elfutils project"
+            LICENSE            "GPL-2.0-or-later"
+            VERSION            ${LIBBFD_VERSION}
+        )
+	elseif(LIBDWARF_FOUND)
+        sbom_add(
+            PACKAGE            "libdwarf"
+            DOWNLOAD_LOCATION  "https://sourceware.org/elfutils/"
+            SUPPLIER           "elfutils project"
+            LICENSE            "GPL-2.0-or-later"
+            VERSION            ${LIBDWARF_VERSION}
+        )
+    endif()
 else ()
     # Empty macro to add backward when it is not enabled.
     macro(add_backward)
     endmacro()
 endif ()
+
+# ROHC
+find_package(ROHC)
+if(ROHC_FOUND)
+    sbom_add(
+        PACKAGE            "ROHC library"
+        DOWNLOAD_LOCATION  "https://rohc-lib.org"
+        SUPPLIER           "ROHC library project"
+        LICENSE            "LGPL-2.1-or-later"
+        VERSION            ${PC_ROHC_VERSION}
+    )
+endif()
 
 # Crypto
 find_package(MbedTLS REQUIRED)
@@ -298,6 +384,13 @@ if (MBEDTLS_FOUND)
     else(BUILD_STATIC)
         set(SEC_LIBRARIES "${MBEDTLS_LIBRARIES}")
     endif(BUILD_STATIC)
+    sbom_add(
+        PACKAGE            "mbedTLS"
+        DOWNLOAD_LOCATION  "https://tls.mbed.org"
+        SUPPLIER           "MbedTLS project"
+        LICENSE            "Apache-2.0"
+        VERSION            ${PC_MBEDTLS_VERSION}
+    )
 else(MBEDTLS_FOUND)
     message(FATAL_ERROR "mbedTLS is required to build ${CMAKE_PROJECT_NAME}")
 endif (MBEDTLS_FOUND)
@@ -305,27 +398,59 @@ endif (MBEDTLS_FOUND)
 # FFTW
 if (ENABLE_FFTW)
     find_package(FFTW3F)
+    if(FFTW3F_FOUND)
+        sbom_add(
+            PACKAGE            "FFTW3"
+            DOWNLOAD_LOCATION  "http://www.fftw.org"
+            SUPPLIER           "FFTW project"
+            LICENSE            "GPL-2.0-or-later OR LGPL-2.1-or-later"
+            VERSION            ${PC_FFTW3F_VERSION}
+        )
+    endif(FFTW3F_FOUND)
 endif (ENABLE_FFTW)
 
 # MKL
 if (ENABLE_MKL AND ${CMAKE_SYSTEM_PROCESSOR} MATCHES "x86_64")
     find_package(MKL)
+    if(MKL_FOUND)
+        sbom_add(
+            PACKAGE            "Intel MKL"
+            DOWNLOAD_LOCATION  "https://www.intel.com/content/www/us/en/developer/tools/oneapi/onemkl.html"
+            SUPPLIER           "Intel Corporation"
+            LICENSE            "Apache-2.0"
+            VERSION            ${MKL_VERSION}
+        )
+    endif(MKL_FOUND)
 endif (ENABLE_MKL AND ${CMAKE_SYSTEM_PROCESSOR} MATCHES "x86_64")
 
 # ARMPL
 if (ENABLE_ARMPL AND ${CMAKE_SYSTEM_PROCESSOR} MATCHES "aarch64")
     find_package(ARMPL)
+    if(ARMPL_FOUND)
+        sbom_add(
+            PACKAGE            "ARM Performance Libraries"
+            DOWNLOAD_LOCATION  "https://developer.arm.com/Tools%20and%20Software/Arm%20Performance%20Libraries#Downloads"
+            SUPPLIER           "Arm Ltd."
+            LICENSE            "Apache-2.0"
+            VERSION            ${ARMPL_VERSION}
+        )
+    endif(ARMPL_FOUND)
 endif (ENABLE_ARMPL AND ${CMAKE_SYSTEM_PROCESSOR} MATCHES "aarch64")
 
 # Google Tests
-if (BUILD_TESTS)
+if (BUILD_TESTING)
     find_package(GTest REQUIRED)
-
     # Alias gtest_discover_tests increase discovery the timeout.
     function(gtest_discover_tests)
-        _gtest_discover_tests(${ARGV} DISCOVERY_TIMEOUT 15)
+        _gtest_discover_tests(
+            ${ARGV}
+            DISCOVERY_MODE PRE_TEST
+            DISCOVERY_TIMEOUT 15
+        )
     endfunction()
-endif (BUILD_TESTS)
+else()
+    message(STATUS "Skipping Tests. Set BUILD_TESTING to On to compile tests.")
+endif (BUILD_TESTING)
 
 # Threads
 find_package(Threads REQUIRED)
@@ -336,19 +461,33 @@ if (ENABLE_UHD)
     if (UHD_FOUND)
         include_directories(${UHD_INCLUDE_DIRS})
         link_directories(${UHD_LIBRARY_DIRS})
+        sbom_add(
+            PACKAGE            "UHD"
+            DOWNLOAD_LOCATION  "https://github.com/EttusResearch/uhd"
+            SUPPLIER           "Ettus Research, a National Instruments Brand"
+            LICENSE            "GPL-3.0-or-later"
+            VERSION            ${UHD_VERSION}
+        )
     endif (UHD_FOUND)
 else (ENABLE_UHD)
     unset(UHD_FOUND CACHE)
 endif (ENABLE_UHD)
 
 # Yaml-cpp
-find_package(YAMLCPP)
-if (YAMLCPP_FOUND)
-    include_directories(${YAMLCPP_INCLUDE_DIR})
-    link_directories(${YAMLCPP_LIBRARY})
-else (YAMLCPP_FOUND)
+find_package(YAMLCPP REQUIRED)
+if (YAML_CPP_FOUND)
+    include_directories(${YAML_CPP_INCLUDE_DIR})
+    link_directories(${YAML_CPP_LIBRARY_DIR})
+    sbom_add(
+        PACKAGE            "yaml-cpp"
+        DOWNLOAD_LOCATION  "https://github.com/jbeder/yaml-cpp"
+        SUPPLIER           "yaml-cpp project"
+        LICENSE            "MIT"
+        VERSION            ${YAML_CPP_VERSION}
+    )
+else (YAML_CPP_FOUND)
     message(FATAL_ERROR "yaml-cpp is required to build ${CMAKE_PROJECT_NAME}")
-endif (YAMLCPP_FOUND)
+endif (YAML_CPP_FOUND)
 
 # ZeroMQ
 if (ENABLE_ZEROMQ)
@@ -356,6 +495,13 @@ if (ENABLE_ZEROMQ)
     if (ZEROMQ_FOUND)
         include_directories(${ZEROMQ_INCLUDE_DIRS})
         link_directories(${ZEROMQ_LIBRARY_DIRS})
+        sbom_add(
+            PACKAGE            "ZeroMQ"
+            DOWNLOAD_LOCATION  "https://zeromq.org/"
+            SUPPLIER           "ZeroMQ project"
+            LICENSE            "LGPL-3.0-or-later"
+            VERSION            ${ZEROMQ_PKG_VERSION}
+        )
     endif (ZEROMQ_FOUND)
 else (ENABLE_ZEROMQ)
     unset(ZEROMQ_FOUND CACHE)
@@ -366,6 +512,13 @@ if (ENABLE_LIBNUMA)
     if (NUMA_FOUND)
         include_directories(${NUMA_INCLUDE_DIRS})
         add_definitions(-DNUMA_SUPPORT)
+        sbom_add(
+            PACKAGE            "LibNUMA"
+            DOWNLOAD_LOCATION  "https://github.com/numactl/numactl"
+            SUPPLIER           "NUMA project"
+            LICENSE            "LGPL-2.1-or-later"
+            VERSION            ${NUMA_VERSION}
+        )
     endif (NUMA_FOUND)
 endif (ENABLE_LIBNUMA)
 
@@ -375,6 +528,13 @@ if (ENABLE_DPDK)
     find_package(DPDK ${DPDK_MIN_VERSION})
     if (DPDK_FOUND)
         include_directories(SYSTEM ${DPDK_INCLUDE_DIRS})
+        sbom_add(
+            PACKAGE            "DPDK"
+            DOWNLOAD_LOCATION  "https://www.dpdk.org/"
+            SUPPLIER           "DPDK project"
+            LICENSE            "BSD-3-Clause"
+            VERSION            ${DPDK_VERSION}
+        )
     else ()
         unset(DPDK_FOUND CACHE)
         message(WARNING "Building without DPDK support as DPDK dependencies could not be resolved")
@@ -382,6 +542,16 @@ if (ENABLE_DPDK)
 else (ENABLE_DPDK)
     unset(DPDK_FOUND CACHE)
 endif (ENABLE_DPDK)
+
+if(SCTP_FOUND)
+    sbom_add(
+        PACKAGE            "SCTP"
+        DOWNLOAD_LOCATION  "https://www.sctp.org/"
+        SUPPLIER           "SCTP project"
+        LICENSE            "BSD-3-Clause"
+        VERSION            ${PC_SCTP_VERSION}
+    )
+endif (SCTP_FOUND)
 
 ########################################################################
 # Instruction Set Architecture setup
@@ -441,23 +611,28 @@ include_directories(external)
 # List of directories that contain header files
 set(ALL_HEADER_DIRS
   apps
+  external
   lib
   include
   tests/unittests
 )
 set(ALL_HEADER_FILES "")
 foreach(TMP_DIR ${ALL_HEADER_DIRS})
-  file(GLOB_RECURSE TMP_HEADERS "${TMP_DIR}/*.h")
+  file(GLOB_RECURSE TMP_HEADERS "${TMP_DIR}/*.h" "${TMP_DIR}/*.hpp")
   list(APPEND ALL_HEADER_FILES ${TMP_HEADERS})
 endforeach()
 add_custom_target(all_srsran_headers SOURCES ${ALL_HEADER_FILES})
 
 ########################################################################
-# Simple function to notify binary targets.
+# Simple function to notify binary targets + Add target to SBOM
 ########################################################################
 
 function(notify_binary_target)
     message(STATUS "Adding binary target: ${ARGV}")
+    sbom_add(
+        TARGET       ${ARGV}
+        LICENSE      "LicenseRef-srsRAN"
+    )
 endfunction()
 
 ########################################################################
@@ -471,28 +646,29 @@ add_subdirectory(external)
 add_subdirectory(lib)
 add_subdirectory(utils)
 
-if (BUILD_TESTS)
+if (BUILD_TESTING)
     add_subdirectory(tests/test_doubles)
     add_subdirectory(tests/unittests)
     add_subdirectory(tests/integrationtests)
     add_subdirectory(tests/benchmarks)
-endif (BUILD_TESTS)
+    if (TEST_GDB_PRINTERS)
+        add_subdirectory(tests/utils/gdb/pretty_printers)
+    endif (TEST_GDB_PRINTERS)
+endif (BUILD_TESTING)
 
 if (ENABLE_PLUGINS)
-   # Discover all subdirectories in the plugin directory (but not recursively)
-   file(GLOB SUBDIRS RELATIVE ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/plugins/*)
+    # Discover all subdirectories in the plugin directory (but not recursively)
+    file(GLOB SUBDIRS RELATIVE ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/plugins/*)
 
-   # Loop through each plugin subdirectory
-   foreach(subdir ${SUBDIRS})
-       # Check if it's a directory and contains a CMakeLists.txt file
-       if(IS_DIRECTORY ${CMAKE_SOURCE_DIR}/${subdir} AND EXISTS ${CMAKE_SOURCE_DIR}/${subdir}/CMakeLists.txt)
-           message(STATUS "Adding plugin: ${subdir}")
-           add_subdirectory(${subdir})
-       endif()
-   endforeach()
+    # Loop through each plugin subdirectory
+    foreach(subdir ${SUBDIRS})
+        # Check if it's a directory and contains a CMakeLists.txt file
+        if(IS_DIRECTORY ${CMAKE_SOURCE_DIR}/${subdir} AND EXISTS ${CMAKE_SOURCE_DIR}/${subdir}/CMakeLists.txt)
+            message(STATUS "Adding plugin: ${subdir}")
+            add_subdirectory(${subdir})
+        endif()
+    endforeach()
 endif ()
-
-
 
 ########################################################################
 # Export (selected) libraries
@@ -505,3 +681,14 @@ else(ENABLE_EXPORT)
 endif(ENABLE_EXPORT)
 
 message(STATUS "Building srsRAN version ${SRSRAN_VERSION_STRING}")
+
+########################################################################
+# Generate SBOM
+########################################################################
+parse_copyright_file("${CMAKE_SOURCE_DIR}/COPYRIGHT")
+sbom_add(
+    LICENSE "LicenseRef-srsRAN"
+    NAME    "AGPL-3.0-only"
+    FILE    "${CMAKE_SOURCE_DIR}/LICENSE"
+)
+sbom_finalize(NO_VERIFY)

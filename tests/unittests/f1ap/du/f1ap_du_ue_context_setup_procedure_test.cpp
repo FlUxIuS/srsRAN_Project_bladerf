@@ -1,6 +1,6 @@
 /*
  *
- * Copyright 2021-2025 Software Radio Systems Limited
+ * Copyright 2021-2026 Software Radio Systems Limited
  *
  * This file is part of srsRAN.
  *
@@ -119,11 +119,12 @@ protected:
 TEST_F(f1ap_du_ue_context_setup_test, when_f1ap_receives_request_then_f1ap_notifies_du_of_ue_context_update)
 {
   du_creates_f1_logical_connection();
-  start_procedure(test_helpers::create_ue_context_setup_request(gnb_cu_ue_f1ap_id_t{0},
-                                                                gnb_du_ue_f1ap_id_t{0},
-                                                                1,
-                                                                {drb_id_t::drb1},
-                                                                config_helpers::make_default_du_cell_config().nr_cgi));
+  start_procedure(
+      test_helpers::generate_ue_context_setup_request(gnb_cu_ue_f1ap_id_t{0},
+                                                      gnb_du_ue_f1ap_id_t{0},
+                                                      1,
+                                                      {drb_id_t::drb1},
+                                                      config_helpers::make_default_du_cell_config().nr_cgi));
 
   // DU manager receives UE Context Update Request.
   ASSERT_TRUE(this->f1ap_du_cfg_handler.last_ue_context_update_req.has_value());
@@ -141,11 +142,11 @@ TEST_F(f1ap_du_ue_context_setup_test, when_f1ap_receives_request_then_f1ap_respo
 {
   du_creates_f1_logical_connection();
   f1ap_message msg =
-      test_helpers::create_ue_context_setup_request(gnb_cu_ue_f1ap_id_t{0},
-                                                    gnb_du_ue_f1ap_id_t{0},
-                                                    1,
-                                                    {drb_id_t::drb1},
-                                                    config_helpers::make_default_du_cell_config().nr_cgi);
+      test_helpers::generate_ue_context_setup_request(gnb_cu_ue_f1ap_id_t{0},
+                                                      gnb_du_ue_f1ap_id_t{0},
+                                                      1,
+                                                      {drb_id_t::drb1},
+                                                      config_helpers::make_default_du_cell_config().nr_cgi);
   start_procedure(msg);
 
   // Lower layers handle RRC container.
@@ -181,11 +182,11 @@ TEST_F(f1ap_du_ue_context_setup_test, when_f1ap_receives_request_then_the_rrc_co
 {
   du_creates_f1_logical_connection();
   f1ap_message msg =
-      test_helpers::create_ue_context_setup_request(gnb_cu_ue_f1ap_id_t{0},
-                                                    gnb_du_ue_f1ap_id_t{0},
-                                                    1,
-                                                    {drb_id_t::drb1},
-                                                    config_helpers::make_default_du_cell_config().nr_cgi);
+      test_helpers::generate_ue_context_setup_request(gnb_cu_ue_f1ap_id_t{0},
+                                                      gnb_du_ue_f1ap_id_t{0},
+                                                      1,
+                                                      {drb_id_t::drb1},
+                                                      config_helpers::make_default_du_cell_config().nr_cgi);
   start_procedure(msg);
 
   // F1AP sends RRC Container present in UE CONTEXT SETUP REQUEST via SRB1.
@@ -197,11 +198,11 @@ TEST_F(f1ap_du_ue_context_setup_test, when_f1ap_receives_request_then_new_srbs_b
 {
   du_creates_f1_logical_connection();
   f1ap_message msg =
-      test_helpers::create_ue_context_setup_request(gnb_cu_ue_f1ap_id_t{0},
-                                                    gnb_du_ue_f1ap_id_t{0},
-                                                    1,
-                                                    {drb_id_t::drb1},
-                                                    config_helpers::make_default_du_cell_config().nr_cgi);
+      test_helpers::generate_ue_context_setup_request(gnb_cu_ue_f1ap_id_t{0},
+                                                      gnb_du_ue_f1ap_id_t{0},
+                                                      1,
+                                                      {drb_id_t::drb1},
+                                                      config_helpers::make_default_du_cell_config().nr_cgi);
   run_ue_context_setup_procedure(test_ue->ue_index, msg);
 
   // UL data through created SRB2 reaches F1-C.
@@ -219,7 +220,7 @@ TEST_F(f1ap_du_ue_context_setup_test, when_f1ap_receives_request_then_new_srbs_b
 
 TEST_F(f1ap_du_ue_context_setup_test, when_f1ap_receives_request_without_gnb_du_ue_f1ap_id_then_ue_is_created)
 {
-  f1ap_message msg = test_helpers::create_ue_context_setup_request(
+  f1ap_message msg = test_helpers::generate_ue_context_setup_request(
       gnb_cu_ue_f1ap_id_t{0}, std::nullopt, 1, {drb_id_t::drb1}, config_helpers::make_default_du_cell_config().nr_cgi);
 
   start_procedure(msg);
@@ -230,7 +231,7 @@ TEST_F(f1ap_du_ue_context_setup_test, when_f1ap_receives_request_without_gnb_du_
 
 TEST_F(f1ap_du_ue_context_setup_test, when_f1ap_receives_request_without_gnb_du_ue_f1ap_id_then_ue_context_is_updated)
 {
-  f1ap_message msg = test_helpers::create_ue_context_setup_request(
+  f1ap_message msg = test_helpers::generate_ue_context_setup_request(
       gnb_cu_ue_f1ap_id_t{0}, std::nullopt, 1, {drb_id_t::drb1}, config_helpers::make_default_du_cell_config().nr_cgi);
 
   start_procedure(msg);
@@ -248,7 +249,7 @@ TEST_F(
     f1ap_du_ue_context_setup_test,
     when_f1ap_receives_request_without_gnb_du_ue_f1ap_id_then_ue_context_setup_response_is_sent_to_cu_cp_with_crnti_ie)
 {
-  f1ap_message msg = test_helpers::create_ue_context_setup_request(
+  f1ap_message msg = test_helpers::generate_ue_context_setup_request(
       gnb_cu_ue_f1ap_id_t{0}, std::nullopt, 1, {drb_id_t::drb1}, config_helpers::make_default_du_cell_config().nr_cgi);
 
   start_procedure(msg);
@@ -277,7 +278,7 @@ TEST_F(
 
 TEST_F(f1ap_du_ue_context_setup_test, when_f1ap_receives_request_without_pdcp_sn_length_drb_setup_fails)
 {
-  f1ap_message msg = test_helpers::create_ue_context_setup_request(
+  f1ap_message msg = test_helpers::generate_ue_context_setup_request(
       gnb_cu_ue_f1ap_id_t{0}, std::nullopt, 1, {drb_id_t::drb1}, config_helpers::make_default_du_cell_config().nr_cgi);
 
   // Disable PDCP SN length information from DRB to setup.
@@ -304,8 +305,8 @@ TEST_F(f1ap_du_test, f1ap_handles_precanned_ue_context_setup_request_correctly)
   f1ap_message ue_ctxt_setup_req;
   {
     const uint8_t msg[] = {0x00, 0x05, 0x00, 0x44, 0x00, 0x00, 0x08, 0x00, 0x28, 0x00, 0x02, 0x00, 0x16, 0x00, 0x29,
-                           0x40, 0x03, 0x40, 0x00, 0x00, 0x00, 0x3f, 0x00, 0x09, 0x00, 0x02, 0xf8, 0x99, 0x00, 0x0b,
-                           0xc6, 0x14, 0xe0, 0x00, 0x6b, 0x00, 0x01, 0x00, 0x00, 0x09, 0x00, 0x01, 0x00, 0x00, 0x4a,
+                           0x40, 0x03, 0x40, 0x00, 0x00, 0x00, 0x3f, 0x00, 0x09, 0x00, 0x00, 0xf1, 0x10, 0x00, 0x06,
+                           0x6c, 0x00, 0x10, 0x00, 0x6b, 0x00, 0x01, 0x00, 0x00, 0x09, 0x00, 0x01, 0x00, 0x00, 0x4a,
                            0x00, 0x06, 0x00, 0x00, 0x49, 0x00, 0x01, 0x08, 0x00, 0x32, 0x40, 0x0a, 0x09, 0x00, 0x03,
                            0x20, 0x08, 0x08, 0x95, 0x75, 0x5b, 0x0c, 0x00, 0xb8, 0x40, 0x01, 0x00};
     // 000500440000080028000200160029400340a127003f00090002f899000bc614e0006b0001000009000100004a00060000490001080032400a09000320080895755b0c00b8400100

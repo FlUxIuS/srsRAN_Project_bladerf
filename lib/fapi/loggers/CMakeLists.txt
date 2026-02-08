@@ -1,5 +1,5 @@
 #
-# Copyright 2021-2025 Software Radio Systems Limited
+# Copyright 2021-2026 Software Radio Systems Limited
 #
 # This file is part of srsRAN
 #
@@ -20,8 +20,8 @@
 
 set(SOURCES
         logging_decorator_impl.cpp
+        logging_error_notifier_decorator.cpp
         logging_slot_data_notifier_decorator.cpp
-        logging_slot_error_notifier_decorator.cpp
         logging_slot_gateway_decorator.cpp
         logging_slot_time_notifier_decorator.cpp
         message_loggers.cpp)
