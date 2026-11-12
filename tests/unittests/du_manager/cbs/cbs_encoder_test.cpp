@@ -30,6 +30,9 @@
 #include <gtest/gtest.h>
 #include <random>
 
+// std::wstring_convert/std::codecvt_utf8 are deprecated since C++17 (GCC >= 15 warns); still used here as reference.
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+
 static std::mt19937 rgen(0);
 
 using namespace srsran;

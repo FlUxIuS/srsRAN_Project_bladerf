@@ -328,8 +328,12 @@ unsigned get_nof_gsm7_chars(const std::string& data)
 bool encode_ucs2(std::vector<uint8_t>& out, const std::string& data)
 {
   // Convert from UTF-8 (8bit string variable length encoding) to UCS-2 (16 bit string fixed length encoding).
+  // std::wstring_convert/std::codecvt_utf8 are deprecated since C++17 (GCC >= 15 warns), but still functional.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
   std::wstring_convert<std::codecvt_utf8<char16_t>, char16_t> ucs2_converter;
-  std::u16string                                              ucs2_data;
+#pragma GCC diagnostic pop
+  std::u16string ucs2_data;
 
   // Attempt conversion to UCS-2. If any character requires more than two bytes, skip encoding.
   try {
